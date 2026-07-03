@@ -271,15 +271,11 @@ async fn sso_provision(
     if req.passphrase.chars().count() < MIN_PASSPHRASE_LEN {
         return Err(AppError::BadRequest("passphrase is too short".into()));
     }
-    if req.credential_id_b64.len() > MAX_PASSKEY_CREDENTIAL_LEN {
-        return Err(AppError::BadRequest("credential id too long".into()));
-    }
-    if req.prf_salt_b64.len() > MAX_PASSKEY_SALT_LEN {
-        return Err(AppError::BadRequest("prf salt too long".into()));
-    }
-    if req.wrapped_passphrase_b64.len() > MAX_PASSKEY_WRAPPED_LEN {
-        return Err(AppError::BadRequest("wrapped passphrase too long".into()));
-    }
+    validate_passkey_material(
+        &req.credential_id_b64,
+        &req.prf_salt_b64,
+        &req.wrapped_passphrase_b64,
+    )?;
 
     // Provisioning is one-shot; a second call should unlock instead.
     match state.space_for(&uuid) {
@@ -289,37 +285,78 @@ async fn sso_provision(
     }
 
     let owner = claims.email.clone().unwrap_or_else(|| claims.sub.clone());
+    let resp_headers = provision_space_and_session(
+        &state,
+        &headers,
+        jar,
+        ProvisionSpec {
+            uuid,
+            owner,
+            passphrase: req.passphrase,
+        },
+        || {},
+        |space| {
+            space.set_passkey(Some(PasskeyConfig {
+                credential_id_b64: req.credential_id_b64,
+                prf_salt_b64: req.prf_salt_b64,
+                wrapped_passphrase_b64: req.wrapped_passphrase_b64,
+            }))
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, resp_headers))
+}
+
+/// Identity and secret for a space about to be provisioned.
+struct ProvisionSpec {
+    uuid: Uuid,
+    owner: String,
+    passphrase: String,
+}
+
+/// Shared tail of `/auth/init` and `/auth/sso/provision`: initialise a new
+/// encrypted space on the blocking pool, open and configure it, cache it, and
+/// mint a session cookie. On init failure the partial space directory is
+/// removed and `cleanup_on_error` runs (e.g. rolling back a registry entry).
+async fn provision_space_and_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    jar: CookieJar,
+    spec: ProvisionSpec,
+    cleanup_on_error: impl FnOnce(),
+    configure: impl FnOnce(&Space) -> AppResult<()>,
+) -> AppResult<HeaderMap> {
+    let ProvisionSpec {
+        uuid,
+        owner,
+        passphrase,
+    } = spec;
     let space_dir = UsersRegistry::space_dir_for(&state.root, &uuid);
     let space_dir_for_init = space_dir.clone();
-    let owner_for_init = owner.clone();
-    let passphrase_for_init = req.passphrase.clone();
+    let passphrase_for_init = passphrase.clone();
     let init_result = run_blocking(move || {
         crate::space::init::init_space(crate::space::init::InitOptions {
             space_dir: space_dir_for_init,
             passphrase: age::secrecy::SecretString::from(passphrase_for_init),
-            owner: owner_for_init,
+            owner,
         })
     })
     .await;
     if let Err(e) = init_result {
+        cleanup_on_error();
         let _ = std::fs::remove_dir_all(&space_dir);
         return Err(e);
     }
 
     let space = Space::open(space_dir)?;
-    space.set_passkey(Some(PasskeyConfig {
-        credential_id_b64: req.credential_id_b64,
-        prf_salt_b64: req.prf_salt_b64,
-        wrapped_passphrase_b64: req.wrapped_passphrase_b64,
-    }))?;
+    configure(&space)?;
     state.cache_space(uuid, space);
 
     let id = state
         .sessions
-        .create(age::secrecy::SecretString::from(req.passphrase), uuid);
-    let jar = jar.add(session_cookie(&state, &headers, id.to_string()));
-    let resp_headers = headers_from_jar(&jar);
-    Ok((StatusCode::CREATED, resp_headers))
+        .create(age::secrecy::SecretString::from(passphrase), uuid);
+    let jar = jar.add(session_cookie(state, headers, id.to_string()));
+    Ok(headers_from_jar(&jar))
 }
 
 #[derive(Deserialize)]
@@ -417,36 +454,21 @@ async fn init(
         .unwrap_or_else(|| email.clone());
 
     let entry = state.register_user(&email)?;
-    let space_dir = UsersRegistry::space_dir_for(&state.root, &entry.uuid);
-
-    let space_dir_for_init = space_dir.clone();
-    let owner_for_init = owner.clone();
-    let passphrase_for_init = passphrase.clone();
-    let init_result = run_blocking(move || {
-        crate::space::init::init_space(crate::space::init::InitOptions {
-            space_dir: space_dir_for_init,
-            passphrase: age::secrecy::SecretString::from(passphrase_for_init),
-            owner: owner_for_init,
-        })
-    })
-    .await;
-
-    if let Err(e) = init_result {
-        state.unregister_user(&entry.uuid);
-        let _ = std::fs::remove_dir_all(&space_dir);
-        return Err(e);
-    }
-
-    let space = Space::open(space_dir)?;
-    state.cache_space(entry.uuid, space);
+    let resp_headers = provision_space_and_session(
+        &state,
+        &headers,
+        jar,
+        ProvisionSpec {
+            uuid: entry.uuid,
+            owner,
+            passphrase,
+        },
+        || state.unregister_user(&entry.uuid),
+        |_| Ok(()),
+    )
+    .await?;
 
     state.unlock_limiter.clear(remote.ip());
-
-    let id = state
-        .sessions
-        .create(age::secrecy::SecretString::from(passphrase), entry.uuid);
-    let jar = jar.add(session_cookie(&state, &headers, id.to_string()));
-    let resp_headers = headers_from_jar(&jar);
 
     let body = Json(InitResponse {
         user_uuid: entry.uuid.to_string(),
@@ -601,22 +623,37 @@ const MAX_PASSKEY_CREDENTIAL_LEN: usize = 4 * 1024;
 const MAX_PASSKEY_SALT_LEN: usize = 1024;
 const MAX_PASSKEY_WRAPPED_LEN: usize = 16 * 1024;
 
+/// Enforce the passkey size bounds above. Shared by `/auth/passkey/register`
+/// and `/auth/sso/provision` so the two intake paths can't diverge.
+fn validate_passkey_material(
+    credential_id_b64: &str,
+    prf_salt_b64: &str,
+    wrapped_passphrase_b64: &str,
+) -> AppResult<()> {
+    if credential_id_b64.len() > MAX_PASSKEY_CREDENTIAL_LEN {
+        return Err(AppError::BadRequest("credential id too long".into()));
+    }
+    if prf_salt_b64.len() > MAX_PASSKEY_SALT_LEN {
+        return Err(AppError::BadRequest("prf salt too long".into()));
+    }
+    if wrapped_passphrase_b64.len() > MAX_PASSKEY_WRAPPED_LEN {
+        return Err(AppError::BadRequest("wrapped passphrase too long".into()));
+    }
+    Ok(())
+}
+
 /// Persist passkey wrapping material for the unlocked user.
 async fn passkey_register(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(req): Json<RegisterPasskeyRequest>,
 ) -> AppResult<StatusCode> {
-    let (_, space) = require_session(&state, &jar)?;
-    if req.credential_id_b64.len() > MAX_PASSKEY_CREDENTIAL_LEN {
-        return Err(AppError::BadRequest("credential id too long".into()));
-    }
-    if req.prf_salt_b64.len() > MAX_PASSKEY_SALT_LEN {
-        return Err(AppError::BadRequest("prf salt too long".into()));
-    }
-    if req.wrapped_passphrase_b64.len() > MAX_PASSKEY_WRAPPED_LEN {
-        return Err(AppError::BadRequest("wrapped passphrase too long".into()));
-    }
+    let SessionCtx { space, .. } = require_session(&state, &jar)?;
+    validate_passkey_material(
+        &req.credential_id_b64,
+        &req.prf_salt_b64,
+        &req.wrapped_passphrase_b64,
+    )?;
     space.set_passkey(Some(PasskeyConfig {
         credential_id_b64: req.credential_id_b64,
         prf_salt_b64: req.prf_salt_b64,
@@ -626,24 +663,31 @@ async fn passkey_register(
 }
 
 async fn passkey_delete(State(state): State<AppState>, jar: CookieJar) -> AppResult<StatusCode> {
-    let (_, space) = require_session(&state, &jar)?;
+    let SessionCtx { space, .. } = require_session(&state, &jar)?;
     space.set_passkey(None)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Resolve the active session into `(passphrase, Space)` or `Unauthorized`.
+/// An authenticated request context: the unlocked space and the in-memory
+/// passphrase that decrypts it.
+pub struct SessionCtx {
+    pub passphrase: age::secrecy::SecretString,
+    pub space: Space,
+}
+
+/// Resolve the active session into a [`SessionCtx`] or `Unauthorized`.
 /// Shared by every protected handler so they short-circuit identically.
-pub fn require_session(
-    state: &AppState,
-    jar: &CookieJar,
-) -> AppResult<(age::secrecy::SecretString, Space)> {
+pub fn require_session(state: &AppState, jar: &CookieJar) -> AppResult<SessionCtx> {
     let id = jar
         .get(SESSION_COOKIE)
         .and_then(|c| Uuid::parse_str(c.value()).ok())
         .ok_or(AppError::Unauthorized)?;
     let session = state.sessions.get(&id).ok_or(AppError::Unauthorized)?;
     let space = state.space_for(&session.user_uuid)?;
-    Ok((session.passphrase, space))
+    Ok(SessionCtx {
+        passphrase: session.passphrase,
+        space,
+    })
 }
 
 #[cfg(test)]

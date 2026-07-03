@@ -141,6 +141,8 @@ pub struct AgentTurn {
     pub assistant_text: Option<String>,
     /// Mutating tool calls awaiting user confirmation; empty when complete.
     pub pending_actions: Vec<tools::PendingAction>,
+    /// Derived convenience flag, always `pending_actions.is_empty()`. Kept on
+    /// the wire for the client; `pending_actions` is the source of truth.
     pub done: bool,
 }
 

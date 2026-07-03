@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use axum::routing::delete;
 
 use crate::error::{AppError, AppResult};
-use crate::routes::auth::require_session;
-use crate::routes::run_blocking;
+use crate::routes::auth::{require_session, SessionCtx};
+use crate::routes::{run_blocking, with_space};
 use crate::space::{
     create, delete as delete_mod, download, excerpt, history, meta, mkdir, read, rename, rollback,
     tree, upload, write,
@@ -48,8 +48,7 @@ struct TreeResponse {
 }
 
 async fn get_tree(State(state): State<AppState>, jar: CookieJar) -> AppResult<Json<TreeResponse>> {
-    let (_, space) = require_session(&state, &jar)?;
-    let tree = run_blocking(move || tree::build_tree(&space)).await?;
+    let tree = with_space(&state, &jar, |_, space| tree::build_tree(space)).await?;
     Ok(Json(TreeResponse { tree }))
 }
 
@@ -65,18 +64,26 @@ struct ReadResponse {
     updated: Option<String>,
 }
 
+impl From<read::ReadFile> for ReadResponse {
+    fn from(file: read::ReadFile) -> Self {
+        Self {
+            path: file.path,
+            content: file.content,
+            updated: file.updated,
+        }
+    }
+}
+
 async fn get_read(
     State(state): State<AppState>,
     jar: CookieJar,
     Query(q): Query<ReadQuery>,
 ) -> AppResult<Json<ReadResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let result = run_blocking(move || read::read_file(&space, &pass, &q.path)).await?;
-    Ok(Json(ReadResponse {
-        path: result.path,
-        content: result.content,
-        updated: result.updated,
-    }))
+    let result = with_space(&state, &jar, move |pass, space| {
+        read::read_file(space, pass, &q.path)
+    })
+    .await?;
+    Ok(Json(result.into()))
 }
 
 #[derive(Deserialize)]
@@ -85,10 +92,21 @@ struct WriteRequest {
     content: String,
 }
 
+/// Shared by autosave, checkpoint, and rollback — they all resolve to a
+/// persisted `WriteResult`.
 #[derive(Serialize)]
 struct WriteResponse {
     path: String,
     updated: String,
+}
+
+impl From<write::WriteResult> for WriteResponse {
+    fn from(result: write::WriteResult) -> Self {
+        Self {
+            path: result.path,
+            updated: result.updated,
+        }
+    }
 }
 
 /// Autosave: persist editor content to the working tree without a commit. Only
@@ -98,13 +116,11 @@ async fn put_write(
     jar: CookieJar,
     Json(req): Json<WriteRequest>,
 ) -> AppResult<Json<WriteResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let result =
-        run_blocking(move || write::save_draft(&space, &pass, &req.path, &req.content)).await?;
-    Ok(Json(WriteResponse {
-        path: result.path,
-        updated: result.updated,
-    }))
+    let result = with_space(&state, &jar, move |pass, space| {
+        write::save_draft(space, pass, &req.path, &req.content)
+    })
+    .await?;
+    Ok(Json(result.into()))
 }
 
 #[derive(Deserialize)]
@@ -121,21 +137,17 @@ async fn post_checkpoint(
     jar: CookieJar,
     Json(req): Json<CheckpointRequest>,
 ) -> AppResult<Json<WriteResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
     let message = req
         .message
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty())
         .map(|m| m.to_string());
-    let result = run_blocking(move || {
-        write::write_file(&space, &pass, &req.path, &req.content, message.as_deref())
+    let result = with_space(&state, &jar, move |pass, space| {
+        write::write_file(space, pass, &req.path, &req.content, message.as_deref())
     })
     .await?;
-    Ok(Json(WriteResponse {
-        path: result.path,
-        updated: result.updated,
-    }))
+    Ok(Json(result.into()))
 }
 
 #[derive(Deserialize)]
@@ -149,22 +161,37 @@ struct CreateResponse {
     path: String,
 }
 
+impl From<create::CreateResult> for CreateResponse {
+    fn from(result: create::CreateResult) -> Self {
+        Self { path: result.path }
+    }
+}
+
 async fn post_create(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(req): Json<CreateRequest>,
 ) -> AppResult<Json<CreateResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let result =
-        run_blocking(move || create::create_file(&space, &pass, &req.folder, req.title.as_deref()))
-            .await?;
-    Ok(Json(CreateResponse { path: result.path }))
+    let result = with_space(&state, &jar, move |pass, space| {
+        create::create_file(space, pass, &req.folder, req.title.as_deref())
+    })
+    .await?;
+    Ok(Json(result.into()))
 }
 
 #[derive(Serialize)]
 struct ExcerptItem {
     title: Option<String>,
     excerpt: String,
+}
+
+impl From<excerpt::Excerpt> for ExcerptItem {
+    fn from(excerpt: excerpt::Excerpt) -> Self {
+        Self {
+            title: excerpt.title,
+            excerpt: excerpt.excerpt,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -176,20 +203,11 @@ async fn get_excerpts(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> AppResult<Json<ExcerptsResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let raw = run_blocking(move || excerpt::build_excerpts(&space, &pass)).await?;
-    let excerpts = raw
-        .into_iter()
-        .map(|(k, v)| {
-            (
-                k,
-                ExcerptItem {
-                    title: v.title,
-                    excerpt: v.excerpt,
-                },
-            )
-        })
-        .collect();
+    let raw = with_space(&state, &jar, |pass, space| {
+        excerpt::build_excerpts(space, pass)
+    })
+    .await?;
+    let excerpts = raw.into_iter().map(|(k, v)| (k, v.into())).collect();
     Ok(Json(ExcerptsResponse { excerpts }))
 }
 
@@ -197,6 +215,15 @@ async fn get_excerpts(
 struct UploadResult {
     path: String,
     size: u64,
+}
+
+impl From<upload::UploadedFile> for UploadResult {
+    fn from(file: upload::UploadedFile) -> Self {
+        Self {
+            path: file.path,
+            size: file.size,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -220,12 +247,15 @@ const MAX_UPLOAD_REQUEST_BYTES: usize = 256 * 1024 * 1024;
 /// Store one or more uploaded files. The route lifts axum's 2 MB default body
 /// limit (see `MAX_UPLOAD_REQUEST_BYTES`) so our own per-file and per-request
 /// caps decide what's too big, not the multipart parser.
+///
+/// Not on `with_space`: the multipart body streams in between authentication
+/// and the blocking-pool work.
 async fn post_upload(
     State(state): State<AppState>,
     jar: CookieJar,
     mut multipart: Multipart,
 ) -> AppResult<Json<UploadResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
+    let SessionCtx { passphrase, space } = require_session(&state, &jar)?;
 
     let mut folder: Option<String> = None;
     let mut files: Vec<(String, Bytes)> = Vec::new();
@@ -281,11 +311,8 @@ async fn post_upload(
     let results = run_blocking(move || {
         let mut results = Vec::with_capacity(files.len());
         for (name, bytes) in files {
-            let r = upload::store_upload(&space, &pass, &folder, &name, &bytes)?;
-            results.push(UploadResult {
-                path: r.path,
-                size: r.size,
-            });
+            let r = upload::store_upload(&space, &passphrase, &folder, &name, &bytes)?;
+            results.push(r.into());
         }
         Ok(results)
     })
@@ -303,8 +330,10 @@ async fn get_download(
     jar: CookieJar,
     Query(q): Query<DownloadQuery>,
 ) -> AppResult<Response> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let file = run_blocking(move || download::fetch_decrypted(&space, &pass, &q.path)).await?;
+    let file = with_space(&state, &jar, move |pass, space| {
+        download::fetch_decrypted(space, pass, &q.path)
+    })
+    .await?;
     let mime = mime_guess::from_path(&file.path).first_or_octet_stream();
     let base_name = std::path::Path::new(&file.path)
         .file_name()
@@ -335,6 +364,17 @@ struct HistoryEntryDto {
     when: String,
 }
 
+impl From<history::HistoryEntry> for HistoryEntryDto {
+    fn from(entry: history::HistoryEntry) -> Self {
+        Self {
+            commit: entry.commit,
+            message: entry.message,
+            author: entry.author,
+            when: entry.when,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct HistoryResponse {
     entries: Vec<HistoryEntryDto>,
@@ -345,17 +385,13 @@ async fn get_history(
     jar: CookieJar,
     Query(q): Query<HistoryQuery>,
 ) -> AppResult<Json<HistoryResponse>> {
-    let (_, space) = require_session(&state, &jar)?;
-    let entries = run_blocking(move || history::file_history(&space, &q.path))
-        .await?
-        .into_iter()
-        .map(|e| HistoryEntryDto {
-            commit: e.commit,
-            message: e.message,
-            author: e.author,
-            when: e.when,
-        })
-        .collect();
+    let entries = with_space(&state, &jar, move |_, space| {
+        history::file_history(space, &q.path)
+    })
+    .await?
+    .into_iter()
+    .map(HistoryEntryDto::from)
+    .collect();
     Ok(Json(HistoryResponse { entries }))
 }
 
@@ -365,24 +401,16 @@ struct RollbackRequest {
     commit: String,
 }
 
-#[derive(Serialize)]
-struct RollbackResponse {
-    path: String,
-    updated: String,
-}
-
 async fn post_rollback(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(req): Json<RollbackRequest>,
-) -> AppResult<Json<RollbackResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let r =
-        run_blocking(move || rollback::rollback_to(&space, &pass, &req.path, &req.commit)).await?;
-    Ok(Json(RollbackResponse {
-        path: r.path,
-        updated: r.updated,
-    }))
+) -> AppResult<Json<WriteResponse>> {
+    let result = with_space(&state, &jar, move |pass, space| {
+        rollback::rollback_to(space, pass, &req.path, &req.commit)
+    })
+    .await?;
+    Ok(Json(result.into()))
 }
 
 #[derive(Deserialize)]
@@ -411,9 +439,10 @@ async fn post_move(
     jar: CookieJar,
     Json(req): Json<MoveRequest>,
 ) -> AppResult<Json<MoveResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let result =
-        run_blocking(move || rename::rename_path(&space, &pass, &req.from, &req.to)).await?;
+    let result = with_space(&state, &jar, move |pass, space| {
+        rename::rename_path(space, pass, &req.from, &req.to)
+    })
+    .await?;
     Ok(Json(result.into()))
 }
 
@@ -438,9 +467,11 @@ async fn post_move_bulk(
     jar: CookieJar,
     Json(req): Json<MoveBulkRequest>,
 ) -> AppResult<Json<MoveBulkResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
     let pairs: Vec<(String, String)> = req.moves.into_iter().map(|m| (m.from, m.to)).collect();
-    let results = run_blocking(move || rename::rename_paths_bulk(&space, &pass, pairs)).await?;
+    let results = with_space(&state, &jar, move |pass, space| {
+        rename::rename_paths_bulk(space, pass, pairs)
+    })
+    .await?;
     Ok(Json(MoveBulkResponse {
         results: results.into_iter().map(MoveResponse::from).collect(),
     }))
@@ -469,9 +500,10 @@ async fn delete_file(
     jar: CookieJar,
     Json(req): Json<DeleteRequest>,
 ) -> AppResult<Json<DeleteResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let result =
-        run_blocking(move || delete_mod::delete_to_trash(&space, &pass, &req.path)).await?;
+    let result = with_space(&state, &jar, move |pass, space| {
+        delete_mod::delete_to_trash(space, pass, &req.path)
+    })
+    .await?;
     Ok(Json(result.into()))
 }
 
@@ -490,9 +522,10 @@ async fn delete_files_bulk(
     jar: CookieJar,
     Json(req): Json<DeleteBulkRequest>,
 ) -> AppResult<Json<DeleteBulkResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let results =
-        run_blocking(move || delete_mod::delete_to_trash_bulk(&space, &pass, req.paths)).await?;
+    let results = with_space(&state, &jar, move |pass, space| {
+        delete_mod::delete_to_trash_bulk(space, pass, req.paths)
+    })
+    .await?;
     Ok(Json(DeleteBulkResponse {
         results: results.into_iter().map(DeleteResponse::from).collect(),
     }))
@@ -508,8 +541,10 @@ async fn post_mkdir(
     jar: CookieJar,
     Json(req): Json<MkdirRequest>,
 ) -> AppResult<StatusCode> {
-    let (_, space) = require_session(&state, &jar)?;
-    run_blocking(move || mkdir::create_folder(&space, &req.path)).await?;
+    with_space(&state, &jar, move |_, space| {
+        mkdir::create_folder(space, &req.path)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -524,8 +559,7 @@ struct MetaResponse {
 }
 
 async fn get_meta(State(state): State<AppState>, jar: CookieJar) -> AppResult<Json<MetaResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let idx = run_blocking(move || meta::load(&space, &pass)).await?;
+    let idx = with_space(&state, &jar, |pass, space| meta::load(space, pass)).await?;
     let meta = idx
         .paths
         .iter()
@@ -552,8 +586,10 @@ async fn put_meta(
     jar: CookieJar,
     Json(req): Json<PutMetaRequest>,
 ) -> AppResult<StatusCode> {
-    let (pass, space) = require_session(&state, &jar)?;
-    run_blocking(move || meta::set_tags(&space, &pass, &req.path, req.tags)).await?;
+    with_space(&state, &jar, move |pass, space| {
+        meta::set_tags(space, pass, &req.path, req.tags)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -575,9 +611,11 @@ async fn put_meta_bulk(
     jar: CookieJar,
     Json(req): Json<PutMetaBulkRequest>,
 ) -> AppResult<StatusCode> {
-    let (pass, space) = require_session(&state, &jar)?;
     let updates: Vec<(String, Vec<String>)> =
         req.updates.into_iter().map(|u| (u.path, u.tags)).collect();
-    run_blocking(move || meta::set_tags_bulk(&space, &pass, updates)).await?;
+    with_space(&state, &jar, move |pass, space| {
+        meta::set_tags_bulk(space, pass, updates)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -5,8 +5,7 @@ use axum_extra::extract::cookie::CookieJar;
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
-use crate::routes::auth::require_session;
-use crate::routes::run_blocking;
+use crate::routes::with_space;
 use crate::space::search;
 use crate::state::AppState;
 
@@ -26,6 +25,18 @@ struct SearchHitDto {
     snippet: String,
 }
 
+impl From<search::SearchHit> for SearchHitDto {
+    /// The ranking `score` is deliberately dropped: it orders the hits
+    /// server-side and is not part of the wire contract.
+    fn from(hit: search::SearchHit) -> Self {
+        Self {
+            path: hit.path,
+            title: hit.title,
+            snippet: hit.snippet,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct SearchResponse {
     hits: Vec<SearchHitDto>,
@@ -36,15 +47,12 @@ async fn get_search(
     jar: CookieJar,
     Query(q): Query<SearchQuery>,
 ) -> AppResult<Json<SearchResponse>> {
-    let (pass, space) = require_session(&state, &jar)?;
-    let hits = run_blocking(move || search::search(&space, &pass, &q.q))
-        .await?
-        .into_iter()
-        .map(|hit| SearchHitDto {
-            path: hit.path,
-            title: hit.title,
-            snippet: hit.snippet,
-        })
-        .collect();
+    let hits = with_space(&state, &jar, move |pass, space| {
+        search::search(space, pass, &q.q)
+    })
+    .await?
+    .into_iter()
+    .map(SearchHitDto::from)
+    .collect();
     Ok(Json(SearchResponse { hits }))
 }
