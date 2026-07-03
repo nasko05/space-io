@@ -41,7 +41,7 @@ base64 = "0.22"
 
 # storage
 walkdir = "2"
-git2 = { version = "0.19", default-features = false }
+git2 = { version = "0.21", default-features = false }
 hex = "0.4"
 
 # agent (LLM chat) — talks to an OpenRouter-compatible chat API and, when a
