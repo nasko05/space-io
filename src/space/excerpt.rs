@@ -40,10 +40,21 @@ pub fn extract_title(src: &str) -> Option<String> {
 /// (`*`, `_`, `` ` ``) and wikilink brackets. Shared by the excerpt builder and
 /// the search-snippet builder so they can't drift apart.
 pub fn clean_markup(source: &str) -> String {
-    source
-        .replace(['*', '_', '`'], "")
-        .replace("[[", "")
-        .replace("]]", "")
+    let mut out = String::with_capacity(source.len());
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '*' | '_' | '`' => {}
+            '[' if chars.peek() == Some(&'[') => {
+                chars.next();
+            }
+            ']' if chars.peek() == Some(&']') => {
+                chars.next();
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn extract_excerpt(src: &str) -> String {
