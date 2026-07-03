@@ -1,9 +1,7 @@
 use age::secrecy::SecretString;
 
 use crate::error::{AppError, AppResult};
-use crate::space::git::{batch_commit_message, commit_all};
-use crate::space::meta::{self, MetaIndex};
-use crate::space::paths::{resolve_under, with_age_suffix};
+use crate::space::move_ops::{move_entries_bulk, MoveOptions, MoveSpec};
 use crate::space::Space;
 
 #[derive(Debug)]
@@ -37,74 +35,38 @@ pub fn rename_paths_bulk(
     if pairs.is_empty() {
         return Ok(vec![]);
     }
-    let root = space.root();
-    let cached = meta::load(space, passphrase)?;
-    let mut idx: MetaIndex = (*cached).clone();
-    let mut meta_changed = false;
-    let mut results: Vec<MoveResult> = Vec::with_capacity(pairs.len());
-    let mut commit_lines: Vec<String> = Vec::with_capacity(pairs.len());
-    let mut clear_full_cache = false;
-
+    let mut specs = Vec::with_capacity(pairs.len());
     for (from, to) in pairs {
         if from == to {
             return Err(AppError::BadRequest("source and destination match".into()));
         }
-        let from_resolved = resolve_under(&root, &from)?;
-        let to_resolved = resolve_under(&root, &to)?;
-        let from_file = with_age_suffix(&from_resolved);
-        let to_file = with_age_suffix(&to_resolved);
-
-        if from_file.is_file() {
-            if to_file.exists() {
-                return Err(AppError::BadRequest("destination exists".into()));
-            }
-            if let Some(parent) = to_file.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(&from_file, &to_file)?;
-            space.cache().invalidate(&from_file.to_string_lossy());
-            space.cache().invalidate(&to_file.to_string_lossy());
-            if idx.move_entry(&from, &to) {
-                meta_changed = true;
-            }
-            commit_lines.push(format!("{from} → {to}"));
-            results.push(MoveResult {
-                path: to,
-                is_directory: false,
-            });
-        } else if from_resolved.is_dir() {
-            if to_resolved.exists() {
-                return Err(AppError::BadRequest("destination exists".into()));
-            }
-            if let Some(parent) = to_resolved.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(&from_resolved, &to_resolved)?;
-            clear_full_cache = true;
-            if idx.move_subtree(&from, &to) {
-                meta_changed = true;
-            }
-            commit_lines.push(format!("{from}/ → {to}/"));
-            results.push(MoveResult {
-                path: to,
-                is_directory: true,
-            });
-        } else {
-            return Err(AppError::NotFound);
-        }
+        specs.push(MoveSpec { from, to });
     }
 
-    if clear_full_cache {
-        space.cache().clear();
-    }
-    if meta_changed {
-        meta::write_index(space, passphrase, &idx)?;
-    }
+    let moved = move_entries_bulk(
+        space,
+        passphrase,
+        specs,
+        MoveOptions {
+            verb: "move",
+            ensure_destination_free: true,
+        },
+        |spec, is_dir| {
+            if is_dir {
+                format!("{}/ → {}/", spec.from, spec.to)
+            } else {
+                format!("{} → {}", spec.from, spec.to)
+            }
+        },
+    )?;
 
-    let summary = batch_commit_message("move", &commit_lines);
-    space.with_repo(|repo| commit_all(repo, &summary))?;
-
-    Ok(results)
+    Ok(moved
+        .into_iter()
+        .map(|entry| MoveResult {
+            path: entry.to,
+            is_directory: entry.is_directory,
+        })
+        .collect())
 }
 
 #[cfg(test)]

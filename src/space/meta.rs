@@ -25,38 +25,86 @@ pub struct MetaIndex {
     pub paths: BTreeMap<String, FileMeta>,
 }
 
-impl MetaIndex {
-    /// Move the entry at `from` to `to`, returning whether an entry moved.
-    pub fn move_entry(&mut self, from: &str, to: &str) -> bool {
-        match self.paths.remove(from) {
-            Some(entry) => {
-                self.paths.insert(to.to_string(), entry);
-                true
-            }
-            None => false,
+/// Copy-on-write editor over the cached meta index. Mutations clone the
+/// underlying map only when they would actually change it, and dirtiness is
+/// tracked here so callers don't juggle `meta_changed` flags.
+pub(crate) struct MetaEdit {
+    cached: Arc<MetaIndex>,
+    dirty: Option<MetaIndex>,
+}
+
+impl MetaEdit {
+    pub fn new(cached: Arc<MetaIndex>) -> Self {
+        Self {
+            cached,
+            dirty: None,
         }
     }
 
-    /// Rewrite every entry under the `from/` prefix to sit under `to/`,
-    /// returning whether any entry moved.
-    pub fn move_subtree(&mut self, from: &str, to: &str) -> bool {
+    fn current(&self) -> &MetaIndex {
+        self.dirty.as_ref().unwrap_or(&self.cached)
+    }
+
+    fn to_mut(&mut self) -> &mut MetaIndex {
+        self.dirty.get_or_insert_with(|| (*self.cached).clone())
+    }
+
+    /// Move the entry at `from` to `to`, if one exists.
+    pub fn move_entry(&mut self, from: &str, to: &str) {
+        if self.current().paths.contains_key(from) {
+            let idx = self.to_mut();
+            if let Some(entry) = idx.paths.remove(from) {
+                idx.paths.insert(to.to_string(), entry);
+            }
+        }
+    }
+
+    /// Rewrite every entry under the `from/` prefix to sit under `to/`.
+    pub fn move_subtree(&mut self, from: &str, to: &str) {
         let from_prefix = format!("{from}/");
+        if !self
+            .current()
+            .paths
+            .keys()
+            .any(|key| key.starts_with(&from_prefix))
+        {
+            return;
+        }
         let to_prefix = format!("{to}/");
-        let keys: Vec<String> = self
+        let idx = self.to_mut();
+        let keys: Vec<String> = idx
             .paths
             .keys()
             .filter(|key| key.starts_with(&from_prefix))
             .cloned()
             .collect();
-        let mut moved = false;
         for old_key in keys {
             let new_key = old_key.replacen(&from_prefix, &to_prefix, 1);
-            if let Some(entry) = self.paths.remove(&old_key) {
-                self.paths.insert(new_key, entry);
-                moved = true;
+            if let Some(entry) = idx.paths.remove(&old_key) {
+                idx.paths.insert(new_key, entry);
             }
         }
-        moved
+    }
+
+    /// Replace the tags for `path`; empty tags removes the entry. A no-op
+    /// (and no clone) when the stored value already matches.
+    pub fn set_tags(&mut self, path: &str, tags: Vec<String>) {
+        if tags.is_empty() {
+            if self.current().paths.contains_key(path) {
+                self.to_mut().paths.remove(path);
+            }
+        } else if self.current().paths.get(path).map(|meta| &meta.tags) != Some(&tags) {
+            self.to_mut()
+                .paths
+                .entry(path.to_string())
+                .or_default()
+                .tags = tags;
+        }
+    }
+
+    /// The modified index, or `None` if no mutation changed anything.
+    pub fn into_dirty(self) -> Option<MetaIndex> {
+        self.dirty
     }
 }
 
@@ -155,28 +203,16 @@ pub fn set_tags_bulk(
     if updates.is_empty() {
         return Ok(());
     }
-    let cached = load(space, passphrase)?;
-    let mut idx: MetaIndex = (*cached).clone();
-    let mut changed = false;
+    let mut edit = MetaEdit::new(load(space, passphrase)?);
     for (path, tags) in updates {
         let trimmed: Vec<String> = tags
             .into_iter()
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .collect();
-        if trimmed.is_empty() {
-            if idx.paths.remove(&path).is_some() {
-                changed = true;
-            }
-        } else {
-            let entry = idx.paths.entry(path).or_default();
-            if entry.tags != trimmed {
-                entry.tags = trimmed;
-                changed = true;
-            }
-        }
+        edit.set_tags(&path, trimmed);
     }
-    if changed {
+    if let Some(idx) = edit.into_dirty() {
         save(space, passphrase, &idx)?;
     }
     Ok(())
@@ -295,6 +331,54 @@ mod tests {
             Arc::ptr_eq(&first, &second),
             "cached load should return the same Arc",
         );
+    }
+
+    #[test]
+    fn meta_edit_noop_mutations_leave_index_clean() {
+        let mut edit = MetaEdit::new(Arc::new(MetaIndex::default()));
+        edit.move_entry("a.md", "b.md");
+        edit.move_subtree("F", "G");
+        edit.set_tags("a.md", vec![]);
+        assert!(edit.into_dirty().is_none(), "no clone/write for no-ops");
+    }
+
+    #[test]
+    fn meta_edit_moves_entry_and_subtree() {
+        let mut idx = MetaIndex::default();
+        idx.paths.insert(
+            "a.md".into(),
+            FileMeta {
+                tags: vec!["t".into()],
+            },
+        );
+        idx.paths.insert(
+            "F/b.md".into(),
+            FileMeta {
+                tags: vec!["u".into()],
+            },
+        );
+        let mut edit = MetaEdit::new(Arc::new(idx));
+        edit.move_entry("a.md", "c.md");
+        edit.move_subtree("F", "G");
+        let dirty = edit.into_dirty().expect("mutations should dirty the index");
+        assert_eq!(dirty.paths["c.md"].tags, vec!["t"]);
+        assert_eq!(dirty.paths["G/b.md"].tags, vec!["u"]);
+        assert!(!dirty.paths.contains_key("a.md"));
+        assert!(!dirty.paths.contains_key("F/b.md"));
+    }
+
+    #[test]
+    fn meta_edit_set_tags_to_same_value_is_clean() {
+        let mut idx = MetaIndex::default();
+        idx.paths.insert(
+            "a.md".into(),
+            FileMeta {
+                tags: vec!["t".into()],
+            },
+        );
+        let mut edit = MetaEdit::new(Arc::new(idx));
+        edit.set_tags("a.md", vec!["t".into()]);
+        assert!(edit.into_dirty().is_none());
     }
 
     #[test]

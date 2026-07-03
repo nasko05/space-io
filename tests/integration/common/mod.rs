@@ -14,28 +14,17 @@ use axum::body::{to_bytes, Body};
 use axum::extract::ConnectInfo;
 use axum::http::{header, Method, Request, Response, StatusCode};
 use axum::Router;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
-use hmac::{Hmac, Mac};
-use rand::RngCore;
 use serde_json::Value;
-use sha2::Sha256;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-use space_io::config::SpaceConfig;
-use space_io::crypto::kdf;
 use space_io::routes;
 use space_io::space::rate_limit::RateLimiter;
 use space_io::space::session::SessionStore;
+use space_io::space::test_helpers::seed_space_dir;
 use space_io::space::Space;
-use space_io::sso::SsoConfig;
+use space_io::sso::{mint_hs256, SsoConfig};
 use space_io::state::{AppConfig, AppState};
-
-/// Cheap KDF params for tests (matches `space::test_helpers`).
-const TEST_LOG_N: u8 = 4;
-const TEST_R: u32 = 8;
-const TEST_P: u32 = 1;
 
 pub const SESSION_COOKIE: &str = "spaceio_session";
 
@@ -206,25 +195,7 @@ impl Harness {
             .register_user(email)
             .expect("register in user registry");
         let user_dir = self.root().join(entry.uuid.to_string());
-        let space_root = SpaceConfig::space_root(&user_dir);
-        std::fs::create_dir_all(&space_root).expect("mkdir space root");
-
-        let mut salt = [0u8; 16];
-        rand::thread_rng().fill_bytes(&mut salt);
-        let verifier = kdf::derive_verifier(passphrase, &salt, TEST_LOG_N, TEST_R, TEST_P)
-            .expect("derive verifier");
-        let cfg = SpaceConfig {
-            owner: email.into(),
-            salt_verify_hex: hex::encode(salt),
-            verifier_hash_hex: hex::encode(verifier),
-            kdf_log_n: TEST_LOG_N,
-            kdf_r: TEST_R,
-            kdf_p: TEST_P,
-            passkey: None,
-        };
-        cfg.save(&user_dir).expect("save space config");
-
-        git2::Repository::init(&space_root).expect("git init");
+        seed_space_dir(&user_dir, email, passphrase);
 
         let space = Space::open(user_dir.clone()).expect("space open");
         self.state.cache_space(entry.uuid, space);
@@ -303,14 +274,11 @@ pub fn with_cookie(mut req: Request<Body>, user: &RegisteredUser) -> Request<Bod
 /// Mint an HS256 SSO token exactly as the cloud drive (PyJWT) would, so the SSO
 /// endpoints accept it under a [`Harness::with_sso`] secret.
 pub fn mint_sso_token(secret: &str, sub: &str, email: &str, exp: i64) -> String {
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
-    let payload = URL_SAFE_NO_PAD
-        .encode(format!(r#"{{"sub":"{sub}","email":"{email}","exp":{exp}}}"#).as_bytes());
-    let signing_input = format!("{header}.{payload}");
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac key");
-    mac.update(signing_input.as_bytes());
-    let sig = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
-    format!("{signing_input}.{sig}")
+    mint_hs256(
+        secret.as_bytes(),
+        r#"{"alg":"HS256","typ":"JWT"}"#,
+        &format!(r#"{{"sub":"{sub}","email":"{email}","exp":{exp}}}"#),
+    )
 }
 
 /// A unix timestamp one hour in the future, for non-expired SSO tokens.

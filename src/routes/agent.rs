@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::agent::{self, openrouter::ChatMessage, openrouter::Role};
 use crate::error::{AppError, AppResult};
-use crate::routes::auth::require_session;
+use crate::routes::auth::{require_session, SessionCtx};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
@@ -55,6 +55,17 @@ struct PendingActionDto {
     summary: String,
 }
 
+impl From<crate::agent::tools::PendingAction> for PendingActionDto {
+    fn from(action: crate::agent::tools::PendingAction) -> Self {
+        Self {
+            tool_call_id: action.tool_call_id,
+            tool: action.tool,
+            args: action.args,
+            summary: action.summary,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct ChatResponseBody {
     messages: Vec<ChatMessage>,
@@ -71,7 +82,7 @@ async fn chat(
     jar: CookieJar,
     Json(body): Json<ChatRequestBody>,
 ) -> AppResult<Json<ChatResponseBody>> {
-    let (passphrase, space) = require_session(&state, &jar)?;
+    let SessionCtx { passphrase, space } = require_session(&state, &jar)?;
 
     if body.messages.is_empty() {
         return Err(AppError::BadRequest("messages must not be empty".into()));
@@ -115,12 +126,7 @@ async fn chat(
         pending_actions: turn
             .pending_actions
             .into_iter()
-            .map(|p| PendingActionDto {
-                tool_call_id: p.tool_call_id,
-                tool: p.tool,
-                args: p.args,
-                summary: p.summary,
-            })
+            .map(PendingActionDto::from)
             .collect(),
         done: turn.done,
     }))

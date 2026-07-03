@@ -55,19 +55,23 @@ dashmap = "6"
 uuid = { version = "1", features = ["v4", "serde"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 
+[features]
+# Compiles the shared test fixtures (space::test_helpers, sso::mint_hs256)
+# into the library so the integration-test binary can reuse them. Enabled
+# only through the self dev-dependency below; never in production builds.
+test-util = []
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
 
 [dev-dependencies]
+# Self-dependency so test builds (unit + integration) see the library with
+# the `test-util` fixtures compiled in.
+space-io = { path = ".", features = ["test-util"] }
 tempfile = "3"
 # Integration tests poke the live axum router via tower::ServiceExt::oneshot.
 tower = "0.5"
 http-body-util = "0.1"
 mime = "0.3"
-# Mint cloud-drive SSO tokens (HS256) so the auth integration tests can drive the
-# SSO endpoints the way the real drive would.
-hmac = "0.12"
-sha2 = "0.10"
-base64 = "0.22"

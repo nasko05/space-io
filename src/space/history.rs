@@ -1,5 +1,6 @@
-use crate::error::{AppError, AppResult};
-use crate::space::paths::{resolve_under, ENC_EXT};
+use crate::error::AppResult;
+use crate::space::git::git_err;
+use crate::space::paths::{rel_age_path, resolve_under};
 use crate::space::Space;
 
 #[derive(Debug)]
@@ -18,16 +19,14 @@ const MAX_HISTORY: usize = 50;
 /// (`Forbidden`, not an empty 200).
 pub fn file_history(space: &Space, rel_path: &str) -> AppResult<Vec<HistoryEntry>> {
     resolve_under(&space.root(), rel_path)?;
-    let target = format!("{rel_path}{ENC_EXT}");
+    let target = rel_age_path(rel_path);
     space.with_repo(|repo| {
-        let mut walk = repo
-            .revwalk()
-            .map_err(|e| AppError::Internal(format!("git revwalk: {e}")))?;
+        let mut walk = repo.revwalk().map_err(git_err("git revwalk"))?;
         if walk.push_head().is_err() {
             return Ok(vec![]);
         }
         walk.set_sorting(git2::Sort::TIME)
-            .map_err(|e| AppError::Internal(format!("git sort: {e}")))?;
+            .map_err(git_err("git sort"))?;
 
         let mut out = Vec::new();
         for oid in walk.filter_map(Result::ok) {
@@ -98,6 +97,7 @@ fn format_git_time(t: git2::Time) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::AppError;
     use crate::space::test_helpers::make_space;
     use crate::space::{create, write};
 

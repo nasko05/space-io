@@ -3,7 +3,7 @@ use age::secrecy::SecretString;
 use crate::crypto::age_io;
 use crate::error::{AppError, AppResult};
 use crate::space::paths::{resolve_under, with_age_suffix};
-use crate::space::{systemtime_iso8601, Space};
+use crate::space::{modified_iso8601, Space};
 
 #[derive(Debug)]
 pub struct ReadFile {
@@ -22,10 +22,7 @@ pub fn read_file(space: &Space, passphrase: &SecretString, rel_path: &str) -> Ap
     let plaintext = age_io::decrypt_bytes(&bytes, passphrase)?;
     let content = String::from_utf8(plaintext)
         .map_err(|_| AppError::Internal("non-utf8 note content".into()))?;
-    let updated = std::fs::metadata(&on_disk)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(systemtime_iso8601);
+    let updated = modified_iso8601(&on_disk);
     Ok(ReadFile {
         path: rel_path.to_string(),
         content,

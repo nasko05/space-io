@@ -2,10 +2,37 @@ use age::secrecy::SecretString;
 
 use crate::crypto::age_io;
 use crate::error::{AppError, AppResult};
-use crate::space::paths::{resolve_under, ENC_EXT};
+use crate::space::git::git_err;
+use crate::space::paths::{rel_age_path, resolve_under};
 use crate::space::read::read_file;
 use crate::space::write::{write_file, WriteResult};
 use crate::space::Space;
+
+/// Outcome of looking `target` up in a commit tree.
+enum TreeBlob {
+    Found(Vec<u8>),
+    Missing,
+    NotAFile,
+}
+
+/// Read the raw (encrypted) blob bytes for `target` from `commit`'s tree.
+fn blob_at(repo: &git2::Repository, commit: &git2::Commit, target: &str) -> AppResult<TreeBlob> {
+    let tree = commit.tree().map_err(git_err("commit tree"))?;
+    let Ok(entry) = tree.get_path(std::path::Path::new(target)) else {
+        return Ok(TreeBlob::Missing);
+    };
+    let object = entry.to_object(repo).map_err(git_err("entry to object"))?;
+    match object.as_blob() {
+        Some(blob) => Ok(TreeBlob::Found(blob.content().to_vec())),
+        None => Ok(TreeBlob::NotAFile),
+    }
+}
+
+fn decrypt_utf8(bytes: &[u8], passphrase: &SecretString) -> AppResult<String> {
+    let plaintext = age_io::decrypt_bytes(bytes, passphrase)?;
+    String::from_utf8(plaintext)
+        .map_err(|_| AppError::Internal("non-utf8 content in history".into()))
+}
 
 /// Restore `path` to its state at `commit_oid` as a forward revert: read the
 /// encrypted blob from that commit, decrypt it, and `write_file` a fresh commit
@@ -23,28 +50,17 @@ pub fn rollback_to(
     let root = space.root();
     resolve_under(&root, rel_path)?;
 
-    let target = format!("{rel_path}{ENC_EXT}");
-    let plaintext = space.with_repo(|repo| {
+    let target = rel_age_path(rel_path);
+    let content = space.with_repo(|repo| {
         let oid = git2::Oid::from_str(commit_oid)
             .map_err(|_| AppError::BadRequest("invalid commit id".into()))?;
         let commit = repo.find_commit(oid).map_err(|_| AppError::NotFound)?;
-        let tree = commit
-            .tree()
-            .map_err(|e| AppError::Internal(format!("commit tree: {e}")))?;
-        let entry = tree
-            .get_path(std::path::Path::new(&target))
-            .map_err(|_| AppError::NotFound)?;
-        let object = entry
-            .to_object(repo)
-            .map_err(|e| AppError::Internal(format!("entry to object: {e}")))?;
-        let blob = object
-            .as_blob()
-            .ok_or_else(|| AppError::BadRequest("history entry is not a file".into()))?;
-        age_io::decrypt_bytes(blob.content(), passphrase)
+        match blob_at(repo, &commit, &target)? {
+            TreeBlob::Found(bytes) => decrypt_utf8(&bytes, passphrase),
+            TreeBlob::Missing => Err(AppError::NotFound),
+            TreeBlob::NotAFile => Err(AppError::BadRequest("history entry is not a file".into())),
+        }
     })?;
-
-    let content = String::from_utf8(plaintext)
-        .map_err(|_| AppError::Internal("non-utf8 content in history".into()))?;
 
     checkpoint_uncommitted_draft(space, passphrase, rel_path)?;
 
@@ -81,32 +97,15 @@ fn head_content(
     passphrase: &SecretString,
     rel_path: &str,
 ) -> AppResult<Option<String>> {
-    let target = format!("{rel_path}{ENC_EXT}");
+    let target = rel_age_path(rel_path);
     space.with_repo(|repo| {
-        let commit = match repo.head() {
-            Ok(head) => match head.peel_to_commit() {
-                Ok(c) => c,
-                Err(_) => return Ok(None),
-            },
-            Err(_) => return Ok(None),
-        };
-        let tree = commit
-            .tree()
-            .map_err(|e| AppError::Internal(format!("commit tree: {e}")))?;
-        let entry = match tree.get_path(std::path::Path::new(&target)) {
-            Ok(e) => e,
-            Err(_) => return Ok(None),
-        };
-        let object = entry
-            .to_object(repo)
-            .map_err(|e| AppError::Internal(format!("entry to object: {e}")))?;
-        let Some(blob) = object.as_blob() else {
+        let Some(commit) = repo.head().ok().and_then(|head| head.peel_to_commit().ok()) else {
             return Ok(None);
         };
-        let plaintext = age_io::decrypt_bytes(blob.content(), passphrase)?;
-        let content = String::from_utf8(plaintext)
-            .map_err(|_| AppError::Internal("non-utf8 content in history".into()))?;
-        Ok(Some(content))
+        match blob_at(repo, &commit, &target)? {
+            TreeBlob::Found(bytes) => Ok(Some(decrypt_utf8(&bytes, passphrase)?)),
+            TreeBlob::Missing | TreeBlob::NotAFile => Ok(None),
+        }
     })
 }
 

@@ -1,12 +1,8 @@
 use age::secrecy::SecretString;
 
-use crate::crypto::age_io;
 use crate::error::AppResult;
-use crate::space::git::commit_paths;
-use crate::space::paths::{
-    find_unique_name, relative_to, resolve_under, sanitise_filename, split_stem_ext,
-    with_age_suffix,
-};
+use crate::space::create::place_new_encrypted_file;
+use crate::space::paths::{sanitise_filename, split_stem_ext};
 use crate::space::Space;
 
 #[derive(Debug)]
@@ -24,28 +20,12 @@ pub fn store_upload(
     file_name: &str,
     bytes: &[u8],
 ) -> AppResult<UploadedFile> {
-    let root = space.root();
-    let folder_resolved = resolve_under(&root, folder)?;
-    std::fs::create_dir_all(&folder_resolved)?;
-
     let safe_name = sanitise_filename(file_name)?;
     let (stem, ext) = split_stem_ext(&safe_name);
-
-    let candidate = find_unique_name(&folder_resolved, &stem, &ext)?;
-
-    let rel_path = if folder.is_empty() {
-        candidate.clone()
-    } else {
-        format!("{}/{candidate}", folder.trim_end_matches('/'))
-    };
-    let on_disk = with_age_suffix(&folder_resolved.join(&candidate));
-    let ciphertext = age_io::encrypt_bytes(bytes, passphrase)?;
-    std::fs::write(&on_disk, &ciphertext)?;
-    let staged = relative_to(&root, &on_disk);
-    space.with_repo(|repo| commit_paths(repo, &format!("Upload: {rel_path}"), [staged]))?;
+    let path = place_new_encrypted_file(space, passphrase, folder, &stem, &ext, bytes, "Upload")?;
 
     Ok(UploadedFile {
-        path: rel_path,
+        path,
         size: bytes.len() as u64,
     })
 }

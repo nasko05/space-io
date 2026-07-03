@@ -116,20 +116,25 @@ impl SsoConfig {
     }
 }
 
+/// Mint an HS256 compact JWS the same way the drive (PyJWT) does. Test
+/// support only: unit tests forge tokens with arbitrary headers/payloads,
+/// and the integration harness mints drive-shaped ones.
+#[cfg(any(test, feature = "test-util"))]
+pub fn mint_hs256(secret: &[u8], header_json: &str, payload_json: &str) -> String {
+    let h = URL_SAFE_NO_PAD.encode(header_json.as_bytes());
+    let p = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
+    let signing_input = format!("{h}.{p}");
+    let mut mac = HmacSha256::new_from_slice(secret).expect("hmac key");
+    mac.update(signing_input.as_bytes());
+    let sig = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+    format!("{signing_input}.{sig}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Mint an HS256 token the same way the drive (PyJWT) does, for tests.
-    fn mint(secret: &[u8], header_json: &str, payload_json: &str) -> String {
-        let h = URL_SAFE_NO_PAD.encode(header_json.as_bytes());
-        let p = URL_SAFE_NO_PAD.encode(payload_json.as_bytes());
-        let signing_input = format!("{h}.{p}");
-        let mut mac = HmacSha256::new_from_slice(secret).unwrap();
-        mac.update(signing_input.as_bytes());
-        let sig = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
-        format!("{signing_input}.{sig}")
-    }
+    use super::mint_hs256 as mint;
 
     fn cfg(secret: &str) -> SsoConfig {
         SsoConfig::new(Some(secret.as_bytes().to_vec()), "drive_sso".into())

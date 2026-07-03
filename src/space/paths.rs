@@ -21,26 +21,29 @@ pub fn resolve_under(root: &Path, rel: &str) -> AppResult<PathBuf> {
             _ => return Err(AppError::Forbidden),
         }
     }
-    if let Ok(canonical_root) = root.canonicalize() {
-        match out.canonicalize() {
-            Ok(canonical_target) => {
-                if !canonical_target.starts_with(&canonical_root) {
-                    return Err(AppError::Forbidden);
-                }
+    // A root that can't be canonicalised means the escape check below can't
+    // run, so refuse outright rather than skipping validation.
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| AppError::Internal("space root cannot be canonicalised".into()))?;
+    match out.canonicalize() {
+        Ok(canonical_target) => {
+            if !canonical_target.starts_with(&canonical_root) {
+                return Err(AppError::Forbidden);
             }
-            Err(_) => {
-                let mut walker = out.as_path();
-                let mut ancestor = loop {
-                    match walker.parent() {
-                        Some(parent) if parent.exists() => break parent.to_path_buf(),
-                        Some(parent) => walker = parent,
-                        None => return Err(AppError::Forbidden),
-                    }
-                };
-                ancestor = ancestor.canonicalize().map_err(|_| AppError::Forbidden)?;
-                if !ancestor.starts_with(&canonical_root) {
-                    return Err(AppError::Forbidden);
+        }
+        Err(_) => {
+            let mut walker = out.as_path();
+            let mut ancestor = loop {
+                match walker.parent() {
+                    Some(parent) if parent.exists() => break parent.to_path_buf(),
+                    Some(parent) => walker = parent,
+                    None => return Err(AppError::Forbidden),
                 }
+            };
+            ancestor = ancestor.canonicalize().map_err(|_| AppError::Forbidden)?;
+            if !ancestor.starts_with(&canonical_root) {
+                return Err(AppError::Forbidden);
             }
         }
     }
@@ -52,6 +55,12 @@ pub fn with_age_suffix(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(ENC_EXT);
     PathBuf::from(name)
+}
+
+/// Append `.age` to a visible relative path kept in string form (the
+/// git-facing twin of [`with_age_suffix`]).
+pub fn rel_age_path(rel: &str) -> String {
+    format!("{rel}{ENC_EXT}")
 }
 
 /// Return `path` relative to `root` for git staging, or `path` unchanged if it
@@ -189,6 +198,17 @@ mod tests {
         let out = resolve_under(root.path(), "Journal/2026/note.md").expect("ok");
         assert!(out.starts_with(root.path()));
         assert!(out.ends_with("Journal/2026/note.md"));
+    }
+
+    #[test]
+    fn rejects_missing_root_instead_of_skipping_validation() {
+        let root = make_root();
+        let missing = root.path().join("does-not-exist");
+        let err = resolve_under(&missing, "note.md").unwrap_err();
+        assert!(
+            matches!(err, AppError::Internal(_)),
+            "a non-canonicalisable root must fail closed, not skip the escape check",
+        );
     }
 
     #[test]

@@ -1,12 +1,9 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use age::secrecy::SecretString;
-use walkdir::WalkDir;
 
-use crate::crypto::age_io;
 use crate::error::AppResult;
-use crate::space::paths::visible_markdown_rel;
+use crate::space::scan::for_each_markdown_note;
 use crate::space::Space;
 
 pub struct Excerpt {
@@ -22,49 +19,12 @@ pub fn build_excerpts(
     space: &Space,
     passphrase: &SecretString,
 ) -> AppResult<BTreeMap<String, Excerpt>> {
-    let root = space.root();
     let mut out = BTreeMap::new();
-    if !root.is_dir() {
-        return Ok(out);
-    }
-    let cache = space.cache();
-
-    for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok) {
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let path = entry.path();
-        let Some(visible_rel) = visible_markdown_rel(&root, path) else {
-            continue;
-        };
-
-        let Some(mtime) = entry.metadata().ok().and_then(|m| m.modified().ok()) else {
-            continue;
-        };
-        let cache_key = path.to_string_lossy().into_owned();
-        let text = if let Some(cached) = cache.get(&cache_key, mtime) {
-            cached
-        } else {
-            let bytes = match std::fs::read(path) {
-                Ok(b) => b,
-                Err(_) => continue,
-            };
-            let plaintext = match age_io::decrypt_bytes(&bytes, passphrase) {
-                Ok(p) => p,
-                Err(_) => continue,
-            };
-            let Ok(text) = String::from_utf8(plaintext) else {
-                continue;
-            };
-            let arc: Arc<str> = Arc::from(text);
-            cache.put(cache_key.clone(), mtime, arc.clone());
-            arc
-        };
-
-        let title = extract_title(&text);
-        let excerpt = extract_excerpt(&text);
-        out.insert(visible_rel, Excerpt { title, excerpt });
-    }
+    for_each_markdown_note(space, passphrase, |note| {
+        let title = extract_title(&note.text);
+        let excerpt = extract_excerpt(&note.text);
+        out.insert(note.rel_path, Excerpt { title, excerpt });
+    });
     Ok(out)
 }
 
@@ -80,10 +40,21 @@ pub fn extract_title(src: &str) -> Option<String> {
 /// (`*`, `_`, `` ` ``) and wikilink brackets. Shared by the excerpt builder and
 /// the search-snippet builder so they can't drift apart.
 pub fn clean_markup(source: &str) -> String {
-    source
-        .replace(['*', '_', '`'], "")
-        .replace("[[", "")
-        .replace("]]", "")
+    let mut out = String::with_capacity(source.len());
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '*' | '_' | '`' => {}
+            '[' if chars.peek() == Some(&'[') => {
+                chars.next();
+            }
+            ']' if chars.peek() == Some(&']') => {
+                chars.next();
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn extract_excerpt(src: &str) -> String {

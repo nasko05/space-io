@@ -8,11 +8,13 @@ pub mod history;
 pub mod init;
 pub mod meta;
 pub mod mkdir;
+pub(crate) mod move_ops;
 pub mod paths;
 pub mod rate_limit;
 pub mod read;
 pub mod rename;
 pub mod rollback;
+pub(crate) mod scan;
 pub mod search;
 pub mod session;
 pub mod tree;
@@ -20,8 +22,8 @@ pub mod upload;
 pub mod users;
 pub mod write;
 
-#[cfg(test)]
-pub(crate) mod test_helpers;
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_helpers;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
@@ -35,10 +37,19 @@ use crate::space::cache::DecryptedCache;
 use crate::space::meta::MetaCache;
 
 /// Format a `SystemTime` as an RFC 3339 string, or `None` if conversion fails.
-pub fn systemtime_iso8601(t: SystemTime) -> Option<String> {
+pub(crate) fn systemtime_iso8601(t: SystemTime) -> Option<String> {
     let dt: OffsetDateTime = t.into();
     dt.format(&time::format_description::well_known::Rfc3339)
         .ok()
+}
+
+/// RFC 3339 modification time of the file at `path`, or `None` when the
+/// metadata or mtime is unavailable.
+pub(crate) fn modified_iso8601(path: &std::path::Path) -> Option<String> {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(systemtime_iso8601)
 }
 
 #[derive(Clone)]

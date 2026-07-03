@@ -4,6 +4,12 @@ use git2::Repository;
 
 use crate::error::{AppError, AppResult};
 
+/// Map a `git2::Error` into the standard `Internal("<op>: <e>")` shape, so
+/// every git call site reports failures identically.
+pub(crate) fn git_err(op: &'static str) -> impl FnOnce(git2::Error) -> AppError {
+    move |e| AppError::Internal(format!("{op}: {e}"))
+}
+
 /// Stage every change under `repo` and commit. For operations that touch many
 /// files (init, bulk move/delete) or can't enumerate what changed. Prefer
 /// [`commit_paths`] when the caller knows the touched paths: `add_all(["*"])`
@@ -12,7 +18,7 @@ pub fn commit_all(repo: &Repository, message: &str) -> AppResult<()> {
     commit_with(repo, message, |index| {
         index
             .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
-            .map_err(|e| AppError::Internal(format!("git add: {e}")))
+            .map_err(git_err("git add"))
     })
 }
 
@@ -33,15 +39,13 @@ where
         let path_specs: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
         index
             .update_all(&path_specs, None)
-            .map_err(|e| AppError::Internal(format!("git update_all: {e}")))?;
+            .map_err(git_err("git update_all"))?;
         for path in &paths {
             if repo
                 .workdir()
                 .is_some_and(|workdir| workdir.join(path).exists())
             {
-                index
-                    .add_path(path)
-                    .map_err(|e| AppError::Internal(format!("git add_path: {e}")))?;
+                index.add_path(path).map_err(git_err("git add_path"))?;
             }
         }
         Ok(())
@@ -57,25 +61,17 @@ fn commit_with<F>(repo: &Repository, message: &str, stage: F) -> AppResult<()>
 where
     F: FnOnce(&mut git2::Index) -> AppResult<()>,
 {
-    let mut index = repo
-        .index()
-        .map_err(|e| AppError::Internal(format!("git index: {e}")))?;
+    let mut index = repo.index().map_err(git_err("git index"))?;
     stage(&mut index)?;
-    index
-        .write()
-        .map_err(|e| AppError::Internal(format!("git index write: {e}")))?;
-    let tree_oid = index
-        .write_tree()
-        .map_err(|e| AppError::Internal(format!("git write_tree: {e}")))?;
-    let tree = repo
-        .find_tree(tree_oid)
-        .map_err(|e| AppError::Internal(format!("git find_tree: {e}")))?;
-    let sig = git2::Signature::now("space-io", "space-io@local")
-        .map_err(|e| AppError::Internal(format!("git signature: {e}")))?;
+    index.write().map_err(git_err("git index write"))?;
+    let tree_oid = index.write_tree().map_err(git_err("git write_tree"))?;
+    let tree = repo.find_tree(tree_oid).map_err(git_err("git find_tree"))?;
+    let sig =
+        git2::Signature::now("space-io", "space-io@local").map_err(git_err("git signature"))?;
     let parents: Vec<git2::Commit> = match repo.head() {
         Ok(head) => match head.peel_to_commit() {
             Ok(c) => vec![c],
-            Err(e) => return Err(AppError::Internal(format!("git peel head: {e}"))),
+            Err(e) => return Err(git_err("git peel head")(e)),
         },
         Err(e)
             if e.code() == git2::ErrorCode::UnbornBranch
@@ -83,17 +79,17 @@ where
         {
             vec![]
         }
-        Err(e) => return Err(AppError::Internal(format!("git head: {e}"))),
+        Err(e) => return Err(git_err("git head")(e)),
     };
     let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
     repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parent_refs)
-        .map_err(|e| AppError::Internal(format!("git commit: {e}")))?;
+        .map_err(git_err("git commit"))?;
     Ok(())
 }
 
 /// Open a repository, used at startup to populate the cache in `Space`.
 pub fn open(repo_path: &Path) -> AppResult<Repository> {
-    Repository::open(repo_path).map_err(|e| AppError::Internal(format!("git open: {e}")))
+    Repository::open(repo_path).map_err(git_err("git open"))
 }
 
 /// Commit message for a batch operation: `"<verb>: <line>"` for one item, or a
@@ -117,14 +113,7 @@ mod tests {
         (dir, repo)
     }
 
-    fn count_commits(repo_path: &Path) -> usize {
-        let repo = git2::Repository::open(repo_path).unwrap();
-        let mut walk = repo.revwalk().unwrap();
-        if walk.push_head().is_err() {
-            return 0;
-        }
-        walk.filter_map(Result::ok).count()
-    }
+    use crate::space::test_helpers::count_commits;
 
     #[test]
     fn first_commit_creates_root_commit() {
