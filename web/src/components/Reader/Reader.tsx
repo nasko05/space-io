@@ -605,31 +605,33 @@ export function Reader({
               >
                 <Branch size={12} /> History
               </button>
-              <button
-                type="button"
-                className={`${styles.toolBtn} ${mode === 'preview' ? styles.toolBtnActive : ''}`}
-                onClick={() => {
-                  void flush();
-                  setMode('preview');
-                }}
-              >
-                <Eye size={12} /> Preview
-              </button>
-              <button
-                type="button"
-                className={`${styles.toolBtn} ${mode === 'split' ? styles.toolBtnActive : ''}`}
-                onClick={() => setMode('split')}
-                title="Editor + preview side by side"
-              >
-                <Split size={12} /> Split
-              </button>
-              <button
-                type="button"
-                className={`${styles.toolBtn} ${mode === 'edit' ? styles.toolBtnActive : ''}`}
-                onClick={() => setMode('edit')}
-              >
-                <Pencil size={12} /> Edit
-              </button>
+              <div className={styles.modeGroup} role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  className={`${styles.toolBtn} ${mode === 'preview' ? styles.toolBtnActive : ''}`}
+                  onClick={() => {
+                    void flush();
+                    setMode('preview');
+                  }}
+                >
+                  <Eye size={12} /> Preview
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.toolBtn} ${mode === 'split' ? styles.toolBtnActive : ''}`}
+                  onClick={() => setMode('split')}
+                  title="Editor + preview side by side"
+                >
+                  <Split size={12} /> Split
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.toolBtn} ${mode === 'edit' ? styles.toolBtnActive : ''}`}
+                  onClick={() => setMode('edit')}
+                >
+                  <Pencil size={12} /> Edit
+                </button>
+              </div>
             </div>
           </div>
 
