@@ -13,6 +13,23 @@ use crate::space::Space;
 use crate::sso::SsoConfig;
 
 /// Runtime configuration sourced from the environment, shared by every handler.
+///
+/// The full `SPACEIO_*` env surface, and where each variable is parsed
+/// (each config is constructed exactly once, in `main`/`AppState::new`):
+///
+/// | variable                       | parsed by                    |
+/// |--------------------------------|------------------------------|
+/// | `SPACEIO_INSECURE_COOKIES`     | [`AppConfig::from_env`]      |
+/// | `SPACEIO_OPENROUTER_API_KEY`   | `AgentConfig::from_env`      |
+/// | `SPACEIO_OPENROUTER_BASE_URL`  | `AgentConfig::from_env`      |
+/// | `SPACEIO_AGENT_MODEL`          | `AgentConfig::from_env`      |
+/// | `SPACEIO_AGENT_WEB_SEARCH`     | `AgentConfig::from_env`      |
+/// | `SPACEIO_BRAVE_API_KEY`        | `AgentConfig::from_env`      |
+/// | `SPACEIO_AGENT_REFERER`        | `AgentConfig::from_env`      |
+/// | `SPACEIO_AGENT_TITLE`          | `AgentConfig::from_env`      |
+/// | `SPACEIO_AGENT_MAX_STEPS`      | `AgentConfig::from_env`      |
+/// | `SPACEIO_SSO_JWT_SECRET`       | `SsoConfig::from_env`        |
+/// | `SPACEIO_SSO_COOKIE_NAME`      | `SsoConfig::from_env`        |
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     /// Operator-level gate for marking the session cookie `Secure`. Defaults to

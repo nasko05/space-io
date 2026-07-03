@@ -6,6 +6,7 @@ use rand::RngCore;
 use crate::config::SpaceConfig;
 use crate::crypto::{age_io, kdf};
 use crate::error::{AppError, AppResult};
+use crate::space::git::git_err;
 use crate::space::git::{commit_all, open as git_open};
 
 const SEED_REL_PATH: &str = "Journal/2026/welcome.md";
@@ -75,7 +76,7 @@ pub fn init_space(opts: InitOptions) -> AppResult<()> {
     };
     cfg.save(space_dir)?;
 
-    git2::Repository::init(&root).map_err(|e| AppError::Internal(format!("git init: {e}")))?;
+    git2::Repository::init(&root).map_err(git_err("git init"))?;
 
     let seed_full_rel = format!("{SEED_REL_PATH}.age");
     let seed_path = root.join(&seed_full_rel);

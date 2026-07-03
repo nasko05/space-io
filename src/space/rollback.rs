@@ -2,6 +2,7 @@ use age::secrecy::SecretString;
 
 use crate::crypto::age_io;
 use crate::error::{AppError, AppResult};
+use crate::space::git::git_err;
 use crate::space::paths::{rel_age_path, resolve_under};
 use crate::space::read::read_file;
 use crate::space::write::{write_file, WriteResult};
@@ -16,15 +17,11 @@ enum TreeBlob {
 
 /// Read the raw (encrypted) blob bytes for `target` from `commit`'s tree.
 fn blob_at(repo: &git2::Repository, commit: &git2::Commit, target: &str) -> AppResult<TreeBlob> {
-    let tree = commit
-        .tree()
-        .map_err(|e| AppError::Internal(format!("commit tree: {e}")))?;
+    let tree = commit.tree().map_err(git_err("commit tree"))?;
     let Ok(entry) = tree.get_path(std::path::Path::new(target)) else {
         return Ok(TreeBlob::Missing);
     };
-    let object = entry
-        .to_object(repo)
-        .map_err(|e| AppError::Internal(format!("entry to object: {e}")))?;
+    let object = entry.to_object(repo).map_err(git_err("entry to object"))?;
     match object.as_blob() {
         Some(blob) => Ok(TreeBlob::Found(blob.content().to_vec())),
         None => Ok(TreeBlob::NotAFile),
