@@ -17,6 +17,7 @@
   --overlay-inner: rgba(255, 255, 255, 0.4);
 
   --panel-sheen: rgba(255, 255, 255, 0.4);
+  --seg-bg: rgba(31, 26, 20, 0.06);
 
   --surface: #ffffff;
   --shadow-strong: rgba(60, 40, 20, 0.18);
@@ -45,6 +46,7 @@
   --overlay: rgba(20, 16, 12, 0.82);
   --overlay-inner: rgba(255, 255, 255, 0.05);
   --panel-sheen: rgba(255, 255, 255, 0.05);
+  --seg-bg: rgba(255, 255, 255, 0.07);
 
   --surface: #26201a;
   --shadow-strong: rgba(0, 0, 0, 0.6);

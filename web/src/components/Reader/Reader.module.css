@@ -89,17 +89,47 @@
   color: var(--ink-2);
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 11px;
   letter-spacing: 0.02em;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .toolBtn:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--seg-bg);
+  color: var(--ink);
+}
+
+/* Preview / Split / Edit as one segmented control instead of three loose buttons. */
+.modeGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--seg-bg);
+}
+
+.modeGroup .toolBtn {
+  height: 22px;
+  border-radius: 7px;
+}
+
+.modeGroup .toolBtn:hover {
+  background: var(--panel-sheen);
+}
+
+.modeGroup .toolBtnActive {
+  background: var(--surface);
+  box-shadow: 0 1px 3px var(--shadow-soft), 0 1px 2px var(--shadow-soft);
+}
+
+.modeGroup .toolBtnActive:hover {
+  background: var(--surface);
 }
 
 .kbd {

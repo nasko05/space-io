@@ -22,22 +22,22 @@
   color: rgba(232, 223, 210, 0.6);
 }
 
-.lights {
-  display: flex;
-  gap: 7px;
-}
-
-.lights > span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
+.brandDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--accent);
+  flex-shrink: 0;
 }
 
 .title {
   flex: 1;
-  text-align: center;
-  letter-spacing: 0.02em;
+  text-align: left;
+  margin-left: -6px;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .right {

@@ -10,11 +10,7 @@ interface Props {
 export function WindowChrome({ title, right, tone = 'light' }: Props) {
   return (
     <div className={tone === 'dark' ? styles.chromeDark : styles.chrome}>
-      <div className={styles.lights}>
-        <span style={{ background: '#ff5f57' }} />
-        <span style={{ background: '#febc2e' }} />
-        <span style={{ background: '#28c840' }} />
-      </div>
+      <span className={styles.brandDot} aria-hidden />
       <div className={styles.title}>{title}</div>
       <div className={styles.right}>{right}</div>
     </div>
