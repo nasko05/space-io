@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 
 use age::secrecy::SecretString;
-use age::{Decryptor, Encryptor};
+use age::{scrypt, Decryptor, Encryptor};
 
 use crate::error::{AppError, AppResult};
 
@@ -28,18 +28,18 @@ pub fn encrypt_bytes(plaintext: &[u8], passphrase: &SecretString) -> AppResult<V
 pub fn decrypt_bytes(ciphertext: &[u8], passphrase: &SecretString) -> AppResult<Vec<u8>> {
     const MAX_DECRYPT_LOG_N: u8 = 22;
 
-    let decryptor = match Decryptor::new(ciphertext) {
-        Ok(Decryptor::Passphrase(d)) => d,
-        Ok(Decryptor::Recipients(_)) => {
-            return Err(AppError::Internal(
-                "file expects a recipient identity, not a passphrase".into(),
-            ));
-        }
-        Err(e) => return Err(AppError::Internal(format!("age decryptor: {e}"))),
-    };
+    let decryptor = Decryptor::new_buffered(ciphertext)
+        .map_err(|e| AppError::Internal(format!("age decryptor: {e}")))?;
+    if !decryptor.is_scrypt() {
+        return Err(AppError::Internal(
+            "file expects a recipient identity, not a passphrase".into(),
+        ));
+    }
 
+    let mut identity = scrypt::Identity::new(passphrase.clone());
+    identity.set_max_work_factor(MAX_DECRYPT_LOG_N);
     let mut reader = decryptor
-        .decrypt(passphrase, Some(MAX_DECRYPT_LOG_N))
+        .decrypt(std::iter::once(&identity as &dyn age::Identity))
         .map_err(|e| AppError::Internal(format!("age decrypt: {e}")))?;
     let mut out = Vec::new();
     reader

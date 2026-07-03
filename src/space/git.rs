@@ -139,8 +139,8 @@ mod tests {
         std::fs::write(dir.path().join("x"), b"x").unwrap();
         commit_all(&repo, "msg").unwrap();
         let head = repo.head().unwrap().peel_to_commit().unwrap();
-        assert_eq!(head.author().name(), Some("space-io"));
-        assert_eq!(head.author().email(), Some("space-io@local"));
+        assert_eq!(head.author().name().unwrap(), "space-io");
+        assert_eq!(head.author().email().unwrap(), "space-io@local");
         assert_eq!(head.message().unwrap().trim(), "msg");
     }
 

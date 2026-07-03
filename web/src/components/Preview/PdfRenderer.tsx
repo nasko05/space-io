@@ -22,9 +22,10 @@ export default function PdfRenderer({ data }: Props) {
 
     (async () => {
       try {
-        const doc = await pdfjsLib.getDocument({ data: data.slice(0) }).promise;
+        const loadingTask = pdfjsLib.getDocument({ data: data.slice(0) });
+        const doc = await loadingTask.promise;
         if (cancelled) {
-          doc.destroy();
+          void loadingTask.destroy();
           return;
         }
         setPageCount(doc.numPages);
