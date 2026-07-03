@@ -22,8 +22,8 @@ pub mod upload;
 pub mod users;
 pub mod write;
 
-#[cfg(test)]
-pub(crate) mod test_helpers;
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_helpers;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};

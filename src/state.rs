@@ -155,9 +155,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::SpaceConfig;
-    use crate::crypto::kdf;
-    use rand::RngCore;
+    use crate::space::test_helpers::seed_space_dir;
     use tempfile::TempDir;
 
     fn cheap_state() -> (TempDir, AppState) {
@@ -177,23 +175,11 @@ mod tests {
     /// Materialise a cheap-KDF space on disk at `<root>/<uuid>` so `space_for`
     /// can open it the way a real registration would.
     fn seed_space(root: &std::path::Path, uuid: &Uuid) {
-        let user_dir = root.join(uuid.to_string());
-        let space_root = SpaceConfig::space_root(&user_dir);
-        std::fs::create_dir_all(&space_root).expect("mkdir space root");
-        let mut salt = [0u8; 16];
-        rand::thread_rng().fill_bytes(&mut salt);
-        let verifier = kdf::derive_verifier("passphrase-9", &salt, 4, 8, 1).expect("kdf");
-        let cfg = SpaceConfig {
-            owner: "tester@home.lan".into(),
-            salt_verify_hex: hex::encode(salt),
-            verifier_hash_hex: hex::encode(verifier),
-            kdf_log_n: 4,
-            kdf_r: 8,
-            kdf_p: 1,
-            passkey: None,
-        };
-        cfg.save(&user_dir).expect("save config");
-        git2::Repository::init(&space_root).expect("git init");
+        seed_space_dir(
+            &root.join(uuid.to_string()),
+            "tester@home.lan",
+            "passphrase-9",
+        );
     }
 
     #[test]

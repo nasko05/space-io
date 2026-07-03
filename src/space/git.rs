@@ -113,14 +113,7 @@ mod tests {
         (dir, repo)
     }
 
-    fn count_commits(repo_path: &Path) -> usize {
-        let repo = git2::Repository::open(repo_path).unwrap();
-        let mut walk = repo.revwalk().unwrap();
-        if walk.push_head().is_err() {
-            return 0;
-        }
-        walk.filter_map(Result::ok).count()
-    }
+    use crate::space::test_helpers::count_commits;
 
     #[test]
     fn first_commit_creates_root_commit() {
