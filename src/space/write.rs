@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use age::secrecy::SecretString;
 
@@ -6,7 +6,7 @@ use crate::crypto::age_io;
 use crate::error::AppResult;
 use crate::space::git::commit_paths;
 use crate::space::paths::{relative_to, resolve_under, with_age_suffix};
-use crate::space::{systemtime_iso8601, Space};
+use crate::space::{modified_iso8601, Space};
 
 #[derive(Debug)]
 pub struct WriteResult {
@@ -26,7 +26,7 @@ pub fn save_draft(
     let on_disk = persist_encrypted(space, passphrase, rel_path, content)?;
     Ok(WriteResult {
         path: rel_path.to_string(),
-        updated: modified_iso8601(&on_disk),
+        updated: modified_iso8601(&on_disk).unwrap_or_default(),
     })
 }
 
@@ -50,7 +50,7 @@ pub fn write_file(
 
     Ok(WriteResult {
         path: rel_path.to_string(),
-        updated: modified_iso8601(&on_disk),
+        updated: modified_iso8601(&on_disk).unwrap_or_default(),
     })
 }
 
@@ -75,14 +75,6 @@ fn persist_encrypted(
     std::fs::write(&on_disk, &ciphertext)?;
     space.cache().invalidate(&on_disk.to_string_lossy());
     Ok(on_disk)
-}
-
-fn modified_iso8601(on_disk: &Path) -> String {
-    std::fs::metadata(on_disk)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(systemtime_iso8601)
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

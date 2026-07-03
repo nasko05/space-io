@@ -54,6 +54,12 @@ pub fn with_age_suffix(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// Append `.age` to a visible relative path kept in string form (the
+/// git-facing twin of [`with_age_suffix`]).
+pub fn rel_age_path(rel: &str) -> String {
+    format!("{rel}{ENC_EXT}")
+}
+
 /// Return `path` relative to `root` for git staging, or `path` unchanged if it
 /// isn't under root.
 pub fn relative_to(root: &Path, path: &Path) -> PathBuf {

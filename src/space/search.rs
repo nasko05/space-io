@@ -1,12 +1,8 @@
-use std::sync::Arc;
-
 use age::secrecy::SecretString;
-use walkdir::WalkDir;
 
-use crate::crypto::age_io;
 use crate::error::AppResult;
 use crate::space::excerpt::{clean_markup, extract_title};
-use crate::space::paths::visible_markdown_rel;
+use crate::space::scan::for_each_markdown_note;
 use crate::space::Space;
 
 const SNIPPET_CHARS: usize = 140;
@@ -37,56 +33,19 @@ pub fn search(space: &Space, passphrase: &SecretString, query: &str) -> AppResul
         return Ok(vec![]);
     }
 
-    let root = space.root();
-    if !root.is_dir() {
-        return Ok(vec![]);
-    }
-    let cache = space.cache();
-
     let meta_index = crate::space::meta::load(space, passphrase)
         .unwrap_or_else(|_| std::sync::Arc::new(crate::space::meta::MetaIndex::default()));
 
     let mut hits: Vec<SearchHit> = Vec::new();
 
-    for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok) {
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let path = entry.path();
-        let Some(visible_rel) = visible_markdown_rel(&root, path) else {
-            continue;
-        };
+    for_each_markdown_note(space, passphrase, |note| {
+        let lower = note.lowered();
 
-        let Some(mtime) = entry.metadata().ok().and_then(|m| m.modified().ok()) else {
-            continue;
-        };
-        let cache_key = path.to_string_lossy().into_owned();
-        let (text, lower): (Arc<str>, Arc<str>) =
-            if let Some(pair) = cache.get_with_lowered(&cache_key, mtime) {
-                pair
-            } else {
-                let Ok(bytes) = std::fs::read(path) else {
-                    continue;
-                };
-                let Ok(plaintext) = age_io::decrypt_bytes(&bytes, passphrase) else {
-                    continue;
-                };
-                let Ok(text) = String::from_utf8(plaintext) else {
-                    continue;
-                };
-                let arc: Arc<str> = Arc::from(text);
-                cache.put(cache_key.clone(), mtime, arc.clone());
-                match cache.get_with_lowered(&cache_key, mtime) {
-                    Some(pair) => pair,
-                    None => (arc.clone(), Arc::from(arc.to_ascii_lowercase())),
-                }
-            };
-
-        let title = extract_title(&text);
+        let title = extract_title(&note.text);
         let title_lower = title.as_deref().map(|title| title.to_ascii_lowercase());
         let tags_lower: Vec<String> = meta_index
             .paths
-            .get(&visible_rel)
+            .get(&note.rel_path)
             .map(|meta| {
                 meta.tags
                     .iter()
@@ -97,14 +56,12 @@ pub fn search(space: &Space, passphrase: &SecretString, query: &str) -> AppResul
 
         let mut score = 0usize;
         let mut first_idx: Option<usize> = None;
-        let mut all_match = true;
         for token in &tokens {
             let body_match = lower.find(token);
             let title_match = title_lower.as_deref().and_then(|title| title.find(token));
             let tag_match = tags_lower.iter().any(|tag| tag.contains(token));
             if body_match.is_none() && title_match.is_none() && !tag_match {
-                all_match = false;
-                break;
+                return;
             }
             if title_match.is_some() {
                 score += 3;
@@ -117,21 +74,16 @@ pub fn search(space: &Space, passphrase: &SecretString, query: &str) -> AppResul
                 first_idx = Some(first_idx.map_or(idx, |existing| existing.min(idx)));
             }
         }
-        if !all_match {
-            continue;
-        }
 
-        let snippet = first_idx
-            .map(|idx| make_snippet(&text, idx))
-            .unwrap_or_else(|| make_snippet(&text, 0));
+        let snippet = make_snippet(&note.text, first_idx.unwrap_or(0));
 
         hits.push(SearchHit {
-            path: visible_rel,
+            path: note.rel_path,
             title,
             snippet,
             score,
         });
-    }
+    });
 
     hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.cmp(&b.path)));
     hits.truncate(MAX_HITS);

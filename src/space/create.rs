@@ -20,16 +20,32 @@ pub fn create_file(
     folder: &str,
     title: Option<&str>,
 ) -> AppResult<CreateResult> {
-    let root = space.root();
-    let folder_resolved = resolve_under(&root, folder)?;
-    std::fs::create_dir_all(&folder_resolved)?;
-
     let now = OffsetDateTime::now_utc();
     let stem = title
         .and_then(sanitise_title)
         .unwrap_or_else(|| format!("Untitled {:02}-{:02}", now.hour(), now.minute()));
+    let path = place_new_encrypted_file(space, passphrase, folder, &stem, "md", b"", "Create")?;
+    Ok(CreateResult { path })
+}
 
-    let filename = find_unique_name(&folder_resolved, &stem, "md")?;
+/// Shared write path for placing a brand-new encrypted file under `folder`:
+/// resolve and create the folder, pick a collision-free name from `stem`/`ext`,
+/// encrypt `bytes`, and commit as "`verb`: `<rel_path>`". Returns the visible
+/// relative path. Used by note creation and uploads so they can't drift.
+pub(crate) fn place_new_encrypted_file(
+    space: &Space,
+    passphrase: &SecretString,
+    folder: &str,
+    stem: &str,
+    ext: &str,
+    bytes: &[u8],
+    verb: &str,
+) -> AppResult<String> {
+    let root = space.root();
+    let folder_resolved = resolve_under(&root, folder)?;
+    std::fs::create_dir_all(&folder_resolved)?;
+
+    let filename = find_unique_name(&folder_resolved, stem, ext)?;
 
     let rel_path = if folder.is_empty() {
         filename.clone()
@@ -38,12 +54,12 @@ pub fn create_file(
     };
 
     let on_disk = with_age_suffix(&folder_resolved.join(&filename));
-    let ciphertext = age_io::encrypt_bytes(b"", passphrase)?;
+    let ciphertext = age_io::encrypt_bytes(bytes, passphrase)?;
     std::fs::write(&on_disk, &ciphertext)?;
     let staged = relative_to(&root, &on_disk);
-    space.with_repo(|repo| commit_paths(repo, &format!("Create: {rel_path}"), [staged]))?;
+    space.with_repo(|repo| commit_paths(repo, &format!("{verb}: {rel_path}"), [staged]))?;
 
-    Ok(CreateResult { path: rel_path })
+    Ok(rel_path)
 }
 
 #[cfg(test)]

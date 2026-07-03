@@ -2,9 +2,7 @@ use age::secrecy::SecretString;
 use time::OffsetDateTime;
 
 use crate::error::{AppError, AppResult};
-use crate::space::git::{batch_commit_message, commit_all};
-use crate::space::meta::{self, MetaIndex};
-use crate::space::paths::{resolve_under, with_age_suffix};
+use crate::space::move_ops::{move_entries_bulk, MoveOptions, MoveSpec};
 use crate::space::Space;
 
 const TRASH_DIR: &str = ".trash";
@@ -37,7 +35,6 @@ pub fn delete_to_trash_bulk(
     if paths.is_empty() {
         return Ok(vec![]);
     }
-    let root = space.root();
     let now = OffsetDateTime::now_utc();
     let ts = format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
@@ -49,65 +46,38 @@ pub fn delete_to_trash_bulk(
         now.second(),
     );
 
-    let cached = meta::load(space, passphrase)?;
-    let mut idx: MetaIndex = (*cached).clone();
-    let mut meta_changed = false;
-    let mut results: Vec<DeleteResult> = Vec::with_capacity(paths.len());
-    let mut commit_lines: Vec<String> = Vec::with_capacity(paths.len());
-    let mut clear_full_cache = false;
-
+    let mut specs = Vec::with_capacity(paths.len());
     for path in paths {
         if path.is_empty() {
             return Err(AppError::BadRequest("empty path".into()));
         }
-        let resolved = resolve_under(&root, &path)?;
-        let file = with_age_suffix(&resolved);
-        let trash_rel = format!("{TRASH_DIR}/{ts}/{path}");
-        let trash_resolved = root.join(&trash_rel);
-
-        if file.is_file() {
-            let dest = with_age_suffix(&trash_resolved);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(&file, &dest)?;
-            space.cache().invalidate(&file.to_string_lossy());
-            if idx.move_entry(&path, &trash_rel) {
-                meta_changed = true;
-            }
-            commit_lines.push(path.clone());
-            results.push(DeleteResult {
-                trash_path: trash_rel,
-            });
-        } else if resolved.is_dir() {
-            if let Some(parent) = trash_resolved.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(&resolved, &trash_resolved)?;
-            clear_full_cache = true;
-            if idx.move_subtree(&path, &trash_rel) {
-                meta_changed = true;
-            }
-            commit_lines.push(format!("{path}/"));
-            results.push(DeleteResult {
-                trash_path: trash_rel,
-            });
-        } else {
-            return Err(AppError::NotFound);
-        }
+        let to = format!("{TRASH_DIR}/{ts}/{path}");
+        specs.push(MoveSpec { from: path, to });
     }
 
-    if clear_full_cache {
-        space.cache().clear();
-    }
-    if meta_changed {
-        meta::write_index(space, passphrase, &idx)?;
-    }
+    let moved = move_entries_bulk(
+        space,
+        passphrase,
+        specs,
+        MoveOptions {
+            verb: "delete",
+            ensure_destination_free: false,
+        },
+        |spec, is_dir| {
+            if is_dir {
+                format!("{}/", spec.from)
+            } else {
+                spec.from.clone()
+            }
+        },
+    )?;
 
-    let summary = batch_commit_message("delete", &commit_lines);
-    space.with_repo(|repo| commit_all(repo, &summary))?;
-
-    Ok(results)
+    Ok(moved
+        .into_iter()
+        .map(|entry| DeleteResult {
+            trash_path: entry.to,
+        })
+        .collect())
 }
 
 #[cfg(test)]
