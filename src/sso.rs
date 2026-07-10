@@ -13,7 +13,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -159,6 +159,24 @@ mod tests {
         let claims = cfg("shared-secret").verify_token(&token).expect("valid");
         assert_eq!(claims.sub, "user-1");
         assert_eq!(claims.email.as_deref(), Some("a@b.c"));
+    }
+
+    /// Known-answer token minted with the previous hmac 0.12 / sha2 0.10
+    /// build (exp = 2100-01-01). Pins the HS256 tag so a crypto dependency
+    /// bump can't silently change it and break tokens the drive issues.
+    #[test]
+    fn hs256_matches_known_answer_token() {
+        const TOKEN: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.\
+            eyJzdWIiOiJ1c2VyLTEiLCJlbWFpbCI6ImFAYi5jIiwiaWF0IjowLCJleHAiOjQxMDI0NDQ4MDB9.\
+            1IY50rsHA24m8cR0ogn6lzBJKK0hhK6K2Y7SoFtFHWA";
+        let minted = mint(
+            b"shared-secret",
+            r#"{"alg":"HS256","typ":"JWT"}"#,
+            r#"{"sub":"user-1","email":"a@b.c","iat":0,"exp":4102444800}"#,
+        );
+        assert_eq!(minted, TOKEN);
+        let claims = cfg("shared-secret").verify_token(TOKEN).expect("valid");
+        assert_eq!(claims.sub, "user-1");
     }
 
     #[test]
