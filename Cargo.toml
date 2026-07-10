@@ -36,7 +36,7 @@ zeroize = "1"
 # Verifying the cloud-drive single sign-on token (HS256 JWT). Kept to small,
 # audited primitives so we don't pull a full JWT/ring stack into the binary.
 hmac = "0.12"
-sha2 = "0.10"
+sha2 = "0.11"
 base64 = "0.22"
 
 # storage
