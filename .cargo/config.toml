@@ -1,0 +1,16 @@
+# Force curve25519-dalek onto its portable `serial` backend.
+#
+# Defence in depth for the RUSTSEC-2026-0620 ignore in .cargo/audit.toml: the
+# vulnerable AVX-512 code lives in the `simd` backend, which curve25519-dalek
+# 4.x selects by default on x86_64. Pinning `serial` here keeps that code out of
+# the build even on a nightly toolchain, so the ignore stays correct without
+# relying on every build using stable. This is the workaround the advisory
+# itself lists for 4.0.0-4.1.3. The performance cost is negligible for this app
+# (x25519 only runs in age encryption/decryption).
+#
+# Note: a RUSTFLAGS environment variable replaces this setting entirely. Do not
+# set RUSTFLAGS for release builds without carrying this flag over.
+# Drop this file together with the audit.toml entry once age moves to
+# curve25519-dalek >= 5.1.
+[build]
+rustflags = ["--cfg", 'curve25519_dalek_backend="serial"']

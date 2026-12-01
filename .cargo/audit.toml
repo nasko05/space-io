@@ -11,8 +11,10 @@ ignore = [
     # nightly toolchain (build.rs emits `cfg(nightly)`; backend/mod.rs gates it
     # on `all(curve25519_dalek_backend = "simd", nightly)`). Every build of this
     # crate (rust-toolchain.toml, CI dtolnay/rust-toolchain@stable, Docker
-    # rust:1-slim) uses stable. The advisory also states that the x-only
-    # Montgomery multiplication used by x25519-dalek is unaffected.
-    # Drop this once age moves to curve25519-dalek >= 5.1.
+    # rust:1.100.1-slim-bookworm) uses stable. As a second guard,
+    # .cargo/config.toml pins curve25519_dalek_backend="serial", so the simd
+    # backend is never compiled, even on nightly. The advisory also states that
+    # the x-only Montgomery multiplication used by x25519-dalek is unaffected.
+    # Drop this (and .cargo/config.toml) once age moves to curve25519-dalek >= 5.1.
     "RUSTSEC-2026-0620",
 ]
