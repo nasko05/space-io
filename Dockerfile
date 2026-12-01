@@ -18,7 +18,10 @@ ARG VITE_WEBAUTHN_RP_ID=""
 RUN VITE_DRIVE_URL="$VITE_DRIVE_URL" VITE_WEBAUTHN_RP_ID="$VITE_WEBAUTHN_RP_ID" npm run build
 
 # ---- stage 2: rust binary ------------------------------------------------
-FROM rust:1-slim AS build
+# Pinned by version and digest so builds are reproducible and the toolchain
+# claim in .cargo/audit.toml (stable only) holds. Bookworm matches the runtime
+# stage's glibc. Bump both the tag and the digest together.
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS build
 WORKDIR /app
 # libgit2-sys vendors + compiles libgit2 from C, so we need a toolchain;
 # libssl-dev/pkg-config cover the crates that link against system OpenSSL.
@@ -26,6 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake pkg-config libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+# .cargo/config.toml carries the curve25519-dalek backend pin (see that file).
+COPY .cargo ./.cargo
 COPY src ./src
 # The Rust crate embeds web/dist/ at compile time, so it must exist first.
 COPY --from=web /web/dist ./web/dist
