@@ -17,8 +17,8 @@ pub fn derive_verifier(
     r: u32,
     p: u32,
 ) -> AppResult<[u8; VERIFIER_LEN]> {
-    let params = Params::new(log_n, r, p, VERIFIER_LEN)
-        .map_err(|e| AppError::Internal(format!("scrypt params: {e}")))?;
+    let params =
+        Params::new(log_n, r, p).map_err(|e| AppError::Internal(format!("scrypt params: {e}")))?;
     let mut out = [0u8; VERIFIER_LEN];
     scrypt(passphrase.as_bytes(), salt, &params, &mut out)
         .map_err(|e| AppError::Internal(format!("scrypt: {e}")))?;
@@ -60,6 +60,44 @@ mod tests {
     fn invalid_params_error() {
         let err = derive_verifier("p", SALT, 64, 8, 1).unwrap_err();
         assert!(matches!(err, crate::error::AppError::Internal(_)));
+    }
+
+    /// Known-answer vectors pinning the stored-verifier format. They were
+    /// generated with the previous scrypt 0.11 / sha2 0.10 build, so a
+    /// dependency bump that changed the derivation (and locked existing users
+    /// out of their spaces) fails here. The empty-input case also equals the
+    /// first 32 bytes of the RFC 7914 §12 vector; the last uses the production
+    /// defaults.
+    #[test]
+    fn derivation_matches_known_answer_vectors() {
+        let check = |passphrase: &str, salt: &[u8], log_n: u8, r: u32, p: u32, expected: &str| {
+            let v = derive_verifier(passphrase, salt, log_n, r, p).unwrap();
+            assert_eq!(hex::encode(v), expected, "passphrase {passphrase:?}");
+        };
+        check(
+            "correct horse battery staple",
+            b"0123456789abcdef",
+            4,
+            8,
+            1,
+            "d0fcfa46e37d58263a39f1371581f9332c7426abcd8ee97ce156c5c962c17f88",
+        );
+        check(
+            "",
+            b"",
+            4,
+            1,
+            1,
+            "77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442",
+        );
+        check(
+            "p\u{e4}ssphrase \u{1f511}",
+            &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+            DEFAULT_LOG_N,
+            DEFAULT_R,
+            DEFAULT_P,
+            "a31b21ee5803223d9f9003a4de8b9398c646b6374faf4a47481867cac8353bde",
+        );
     }
 
     #[test]
