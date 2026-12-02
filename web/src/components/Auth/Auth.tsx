@@ -110,13 +110,13 @@ export function Auth({ showRegisterLink = false, onUnlocked, onRegister }: Props
           <div className={styles.deckled} />
           <div className={styles.page}>
             <div className={styles.pageLabel}>No. CCXLVII · A page from</div>
-            <h2 className={styles.pageHeadline}>
+            <p className={styles.pageHeadline}>
               The diary that
               <br />
               <em>only you</em>
               <br />
               can open.
-            </h2>
+            </p>
             <div className={styles.pageFoot}>
               <svg width={44} height={22} viewBox="0 0 44 22" aria-hidden>
                 <path
@@ -147,7 +147,7 @@ export function Auth({ showRegisterLink = false, onUnlocked, onRegister }: Props
                 Email
               </label>
               <div className={styles.identity}>
-                <div className={styles.avatar} />
+                <div className={styles.avatar} aria-hidden />
                 <input
                   id="email"
                   className={styles.identityInput}
@@ -183,7 +183,7 @@ export function Auth({ showRegisterLink = false, onUnlocked, onRegister }: Props
                   type="button"
                   className={styles.eyeBtn}
                   onClick={() => setVisible((current) => !current)}
-                  tabIndex={-1}
+                  aria-pressed={visible}
                   aria-label={visible ? 'Hide passphrase' : 'Show passphrase'}
                 >
                   <Eye size={15} />

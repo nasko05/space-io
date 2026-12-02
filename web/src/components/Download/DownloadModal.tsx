@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api, TreeFile } from '../../api/client';
 import { Close, Download as DownloadIcon, Folder } from '../icons/Icon';
 import { formatSize } from '../../lib/format';
+import { Dialog } from '../Dialog/Dialog';
 import styles from './DownloadModal.module.css';
 
 interface Props {
@@ -17,6 +18,7 @@ type Phase = { kind: 'ready' } | { kind: 'fetching'; progress: number } | { kind
  * serves the original format, and the canonical copy already lives in the space.
  */
 export function DownloadModal({ open, file, onClose }: Props) {
+  const titleId = useId();
   const [format, setFormat] = useState<'original' | 'archival' | 'print'>('original');
   const [phase, setPhase] = useState<Phase>({ kind: 'ready' });
   const [keepCopy, setKeepCopy] = useState(true);
@@ -63,117 +65,120 @@ export function DownloadModal({ open, file, onClose }: Props) {
   const progressPct = phase.kind === 'fetching' ? Math.round(phase.progress * 100) : 0;
 
   return (
-    <div className={styles.scrim} onMouseDown={onClose}>
-      <div className={styles.panel} onMouseDown={(event) => event.stopPropagation()}>
-        <div className={styles.top}>
-          <div className={styles.thumb}>
-            {[0.85, 0.6, 0.95, 0.55, 0.8, 0.5].map((width, i) => (
-              <span key={i} className={styles.thumbLine} style={{ width: `${width * 100}%` }} />
-            ))}
-            <div className={styles.thumbBadge}>{kind}</div>
-          </div>
-          <div className={styles.head}>
-            <div className={styles.headTitle}>{fileName}</div>
-            <div className={styles.headSub}>
-              {parent} · {formatSize(file.size)} · added{' '}
-              {file.updated ? new Date(file.updated).toLocaleDateString() : 'unknown'}
-            </div>
-          </div>
-          <button className={styles.close} onClick={onClose} aria-label="Close">
-            <Close size={15} />
-          </button>
-        </div>
-
-        <div className={styles.progress}>
-          <div className={styles.progressHead}>
-            <div className={styles.progressLabel}>
-              {phase.kind === 'done'
-                ? 'Saved to disk'
-                : phase.kind === 'fetching'
-                ? 'Preparing for export…'
-                : 'Ready to export'}
-            </div>
-            <div className={styles.progressPct}>
-              {phase.kind === 'fetching' && `${progressPct}%`}
-              {phase.kind === 'done' && '100%'}
-              {phase.kind === 'ready' && `${formatSize(file.size)}`}
-            </div>
-          </div>
-          <div className={styles.bar}>
-            <div
-              className={styles.barFill}
-              style={{ width: `${phase.kind === 'done' ? 100 : progressPct}%` }}
-            />
-          </div>
-          <div className={styles.progressFoot}>
-            <span>Decrypting from home server</span>
-            <span>
-              {phase.kind === 'done'
-                ? 'done'
-                : phase.kind === 'fetching'
-                ? 'in progress…'
-                : 'press save to begin'}
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.sectionLabel}>Take it as</div>
-        <div className={styles.formats}>
-          {(
-            [
-              { id: 'original', label: 'Original', sub: file.kind === 'md' ? 'markdown' : 'as stored' },
-              { id: 'archival', label: 'PDF/A', sub: 'archival' },
-              { id: 'print', label: 'Print', sub: 'open in viewer' },
-            ] as const
-          ).map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={`${styles.format} ${format === option.id ? styles.formatActive : ''}`}
-              onClick={() => setFormat(option.id)}
-              disabled={option.id !== 'original'}
-              title={option.id !== 'original' ? 'coming soon' : undefined}
-            >
-              <div className={styles.formatLabel}>{option.label}</div>
-              <div className={styles.formatSub}>{option.sub}</div>
-            </button>
+    <Dialog
+      onClose={onClose}
+      labelledBy={titleId}
+      scrimClassName={styles.scrim}
+      panelClassName={styles.panel}
+    >
+      <div className={styles.top}>
+        <div className={styles.thumb}>
+          {[0.85, 0.6, 0.95, 0.55, 0.8, 0.5].map((width, i) => (
+            <span key={i} className={styles.thumbLine} style={{ width: `${width * 100}%` }} />
           ))}
+          <div className={styles.thumbBadge}>{kind}</div>
         </div>
+        <div className={styles.head}>
+          <h2 id={titleId} className={styles.headTitle}>{fileName}</h2>
+          <div className={styles.headSub}>
+            {parent} · {formatSize(file.size)} · added{' '}
+            {file.updated ? new Date(file.updated).toLocaleDateString() : 'unknown'}
+          </div>
+        </div>
+        <button className={styles.close} onClick={onClose} aria-label="Close">
+          <Close size={15} />
+        </button>
+      </div>
 
-        <div className={styles.saveRow}>
-          <span className={styles.saveLabel}>Save to</span>
-          <span className={styles.saveTarget}>
-            <Folder size={11} /> Downloads
+      <div className={styles.progress}>
+        <div className={styles.progressHead}>
+          <div className={styles.progressLabel}>
+            {phase.kind === 'done'
+              ? 'Saved to disk'
+              : phase.kind === 'fetching'
+              ? 'Preparing for export…'
+              : 'Ready to export'}
+          </div>
+          <div className={styles.progressPct}>
+            {phase.kind === 'fetching' && `${progressPct}%`}
+            {phase.kind === 'done' && '100%'}
+            {phase.kind === 'ready' && `${formatSize(file.size)}`}
+          </div>
+        </div>
+        <div className={styles.bar}>
+          <div
+            className={styles.barFill}
+            style={{ width: `${phase.kind === 'done' ? 100 : progressPct}%` }}
+          />
+        </div>
+        <div className={styles.progressFoot}>
+          <span>Decrypting from home server</span>
+          <span>
+            {phase.kind === 'done'
+              ? 'done'
+              : phase.kind === 'fetching'
+              ? 'in progress…'
+              : 'press save to begin'}
           </span>
-          <label className={styles.keep}>
-            <span className={`${styles.checkbox} ${keepCopy ? styles.checkboxOn : ''}`}>
-              {keepCopy && '✓'}
-            </span>
-            <input
-              type="checkbox"
-              className={styles.keepInput}
-              checked={keepCopy}
-              onChange={(event) => setKeepCopy(event.target.checked)}
-            />
-            Keep a copy in my space
-          </label>
-        </div>
-
-        <div className={styles.footer}>
-          <button type="button" className={styles.cancel} onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={styles.submit}
-            onClick={save}
-            disabled={fetching}
-          >
-            <DownloadIcon size={13} /> {fetching ? 'Saving…' : 'Save to disk'}
-          </button>
         </div>
       </div>
-    </div>
+
+      <div className={styles.sectionLabel}>Take it as</div>
+      <div className={styles.formats}>
+        {(
+          [
+            { id: 'original', label: 'Original', sub: file.kind === 'md' ? 'markdown' : 'as stored' },
+            { id: 'archival', label: 'PDF/A', sub: 'archival' },
+            { id: 'print', label: 'Print', sub: 'open in viewer' },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className={`${styles.format} ${format === option.id ? styles.formatActive : ''}`}
+            onClick={() => setFormat(option.id)}
+            disabled={option.id !== 'original'}
+            title={option.id !== 'original' ? 'coming soon' : undefined}
+          >
+            <div className={styles.formatLabel}>{option.label}</div>
+            <div className={styles.formatSub}>{option.sub}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.saveRow}>
+        <span className={styles.saveLabel}>Save to</span>
+        <span className={styles.saveTarget}>
+          <Folder size={11} /> Downloads
+        </span>
+        <label className={styles.keep}>
+          <span className={`${styles.checkbox} ${keepCopy ? styles.checkboxOn : ''}`}>
+            {keepCopy && '✓'}
+          </span>
+          <input
+            type="checkbox"
+            className={styles.keepInput}
+            checked={keepCopy}
+            onChange={(event) => setKeepCopy(event.target.checked)}
+          />
+          Keep a copy in my space
+        </label>
+      </div>
+
+      <div className={styles.footer}>
+        <button type="button" className={styles.cancel} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={styles.submit}
+          onClick={save}
+          disabled={fetching}
+        >
+          <DownloadIcon size={13} /> {fetching ? 'Saving…' : 'Save to disk'}
+        </button>
+      </div>
+    </Dialog>
   );
 }
 

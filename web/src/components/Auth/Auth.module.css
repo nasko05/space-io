@@ -31,7 +31,7 @@
   left: 56px;
   right: 56px;
   bottom: 100px;
-  background: #fbf7ed;
+  background: var(--page);
   border-radius: 4px;
   box-shadow:
     0 30px 60px rgba(60, 40, 20, 0.08),
@@ -56,7 +56,7 @@
 }
 
 .pageLabel {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--mute);
@@ -143,7 +143,7 @@
 }
 
 .label {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--mute);
@@ -159,10 +159,16 @@
   height: 44px;
   padding: 0 14px;
   background: var(--surface);
-  border: 1.5px solid var(--accent);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  box-shadow: 0 0 0 4px rgba(178, 90, 58, 0.08);
   transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+/* The inner input drops its own outline; the whole field shows focus instead. */
+.identity:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
 }
 
 .avatar {
@@ -180,7 +186,7 @@
 
 .identityAlt {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
 }
 
@@ -242,14 +248,20 @@
   height: 44px;
   padding: 0 14px;
   background: var(--surface);
-  border: 1.5px solid var(--accent);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  box-shadow: 0 0 0 4px rgba(178, 90, 58, 0.08);
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 
+/* The inner input drops its own outline; the whole field shows focus instead. */
+.passWrap:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
+}
+
 .passWrapError {
-  border-color: #c44a2a;
+  border-color: var(--danger);
   box-shadow: 0 0 0 4px rgba(196, 74, 42, 0.12);
 }
 
@@ -288,7 +300,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mute);
 }
 
@@ -343,7 +355,7 @@
 }
 
 .submit:not(:disabled):hover {
-  background: #0f0a04;
+  background: var(--ink-2);
 }
 
 .passkeyAlt {
@@ -395,14 +407,14 @@
 }
 
 .passkeySub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   margin-top: 1px;
 }
 
 .security {
   margin-top: 28px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   text-align: center;
   display: flex;
@@ -419,4 +431,35 @@
 .security .dot {
   width: 5px;
   height: 5px;
+}
+
+.eyeBtn {
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  border-radius: var(--radius-pill);
+}
+
+.eyeBtn:hover {
+  background: var(--warm);
+  color: var(--ink);
+}
+
+/* Phones and narrow windows: the form alone, full width. */
+@media (max-width: 900px) {
+  .illustration {
+    display: none;
+  }
+
+  .formPane {
+    width: 100%;
+    flex: 1;
+    padding: 32px 20px;
+  }
+}
+
+/* The wrapper draws the focus ring; don't double it on the bare input. */
+.identityInput:focus-visible,
+.passInput:focus-visible {
+  outline: none;
 }

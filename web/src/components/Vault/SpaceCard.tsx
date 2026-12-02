@@ -5,7 +5,7 @@ import {
   memo,
   useMemo,
 } from 'react';
-import { FileText, FilePdf, FileDocx, Image as ImageIcon, Video, Play } from '../icons/Icon';
+import { FileText, FilePdf, FileDocx, Image as ImageIcon, Video, Play, MoreHorizontal } from '../icons/Icon';
 import { ExcerptItem, TreeFile } from '../../api/client';
 import { formatSize } from '../../lib/format';
 import styles from './SpaceCard.module.css';
@@ -61,17 +61,38 @@ function SpaceCardImpl({
   }
 
   const when = useMemo(() => formatWhen(file.updated), [file.updated]);
+  const displayName = file.kind === 'md' ? excerpt?.title ?? stripMarkdownExt(file.name) : file.name;
 
   const overlay = (
-    <button
-      type="button"
-      className={`${styles.checkbox} ${selected ? styles.checkboxOn : ''}`}
-      onClick={onCheckboxClick}
-      aria-label={selected ? 'Deselect' : 'Select'}
-      title={selected ? 'Deselect' : 'Select'}
-    >
-      {selected ? '✓' : ''}
-    </button>
+    <>
+      <button
+        type="button"
+        className={`${styles.checkbox} ${selected ? styles.checkboxOn : ''}`}
+        onClick={onCheckboxClick}
+        aria-pressed={selected}
+        aria-label={`Select ${displayName}`}
+        title={selected ? 'Deselect (Shift-click selects a range)' : 'Select (Shift-click selects a range)'}
+      >
+        <span className={styles.checkboxBox} aria-hidden>
+          {selected ? '✓' : ''}
+        </span>
+      </button>
+      {onContextMenu && (
+        <button
+          type="button"
+          className={styles.moreBtn}
+          aria-label={`Actions for ${displayName}`}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            event.stopPropagation();
+            const rect = event.currentTarget.getBoundingClientRect();
+            onContextMenu(file, rect.left, rect.bottom + 4);
+          }}
+        >
+          <MoreHorizontal size={16} aria-hidden />
+        </button>
+      )}
+    </>
   );
 
   const chips =

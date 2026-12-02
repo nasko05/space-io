@@ -103,7 +103,7 @@
 .body hr::before {
   content: '✦ ✦ ✦';
   letter-spacing: 1em;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .body a {

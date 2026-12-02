@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api, HistoryEntry } from '../../api/client';
 import { Branch, Close, Commit } from '../icons/Icon';
+import { Dialog } from '../Dialog/Dialog';
 import styles from './HistoryPanel.module.css';
 
 interface Props {
@@ -21,16 +22,13 @@ export function HistoryPanel({ open, path, reloadToken, onClose, onRollback }: P
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  /** The version whose inline "Restore?" confirmation is showing. */
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const titleId = useId();
 
   async function restore(commit: string) {
     if (!path || !onRollback || restoring) { return; }
-    if (
-      !window.confirm(
-        `Restore this file to ${commit.slice(0, 7)}? A new checkpoint is added on top — nothing is lost.`,
-      )
-    ) {
-      return;
-    }
+    setConfirming(null);
     setRestoring(commit);
     setError(null);
     try {
@@ -71,16 +69,25 @@ export function HistoryPanel({ open, path, reloadToken, onClose, onRollback }: P
   if (!open) { return null; }
 
   return (
-    <aside className={styles.panel}>
+    <Dialog
+      variant="sheet"
+      onClose={onClose}
+      labelledBy={titleId}
+      scrimClassName={styles.scrim}
+      panelClassName={styles.panel}
+    >
       <div className={styles.header}>
-        <span className={styles.title}>
-          <Branch size={13} /> History
-        </span>
-        <span className={styles.path}>{path}</span>
-        <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
-          <Close size={14} />
+        <h2 id={titleId} className={styles.title}>
+          <Branch size={16} aria-hidden /> Version history
+        </h2>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close version history" title="Close (Esc)">
+          <Close size={16} />
         </button>
       </div>
+      <p className={styles.intro}>
+        Every save is kept. Restoring adds a new version on top, so nothing is lost.
+        {path && <span className={styles.path}>{path}</span>}
+      </p>
       <div className={styles.body}>
         {busy && <div className={styles.empty}>Loading…</div>}
         {error && <div className={styles.error}>{error}</div>}
@@ -106,22 +113,33 @@ export function HistoryPanel({ open, path, reloadToken, onClose, onRollback }: P
                   {i === 0 && <span className={styles.entryHead}>HEAD</span>}
                 </div>
               </div>
-              {i !== 0 && onRollback && (
+              {i !== 0 && onRollback && confirming !== entry.commit && (
                 <button
                   type="button"
                   className={styles.restoreBtn}
-                  onClick={() => void restore(entry.commit)}
+                  onClick={() => setConfirming(entry.commit)}
                   disabled={restoring !== null}
-                  title="Restore the file to this version"
+                  aria-label={`Restore version ${entry.commit.slice(0, 7)}`}
                 >
                   {restoring === entry.commit ? 'Restoring…' : 'Restore'}
                 </button>
+              )}
+              {confirming === entry.commit && (
+                <div className={styles.confirm} role="group" aria-label={`Restore version ${entry.commit.slice(0, 7)}?`}>
+                  <span>Restore this version?</span>
+                  <button type="button" className={styles.confirmYes} onClick={() => void restore(entry.commit)} autoFocus>
+                    Restore
+                  </button>
+                  <button type="button" className={styles.confirmNo} onClick={() => setConfirming(null)}>
+                    Cancel
+                  </button>
+                </div>
               )}
             </li>
           ))}
         </ol>
       </div>
-    </aside>
+    </Dialog>
   );
 }
 

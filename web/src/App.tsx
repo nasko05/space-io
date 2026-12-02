@@ -10,6 +10,7 @@ import { DownloadModal } from './components/Download/DownloadModal';
 import { PasskeyModal } from './components/Passkey/PasskeyModal';
 import { AgentChat } from './components/Agent/AgentChat';
 import { Sparkle } from './components/icons/Icon';
+import { RailActions, RailActionsContext } from './components/Rail/RailActions';
 import {
   api,
   ExcerptMap,
@@ -26,7 +27,7 @@ import {
   shortDayLabel,
   TodayEntry,
 } from './lib/calendar';
-import { ssoProvision, unlockWithPasskey } from './lib/passkey';
+import { DriveSignInScreen, FatalScreen, LoadingScreen, SsoScreen } from './components/Screens/Screens';
 
 /** Full URL of the co-hosted cloud drive; when set, the editor runs in plug-in
  *  mode and prefers the drive for sign-in. Empty = standalone editor. */
@@ -64,19 +65,28 @@ export function App() {
   const [agentOpen, setAgentOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const stored = typeof window !== 'undefined' ? window.localStorage.getItem('space-io.theme') : null;
-    return stored === 'dark' ? 'dark' : 'light';
-  });
+  // index.html applies the saved theme (or the OS preference) before first
+  // paint; start from whatever it chose so React never flips it back.
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  );
 
   useEffect(() => {
     if (typeof document === 'undefined') { return; }
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem('space-io.theme', theme);
   }, [theme]);
 
+  // Only an explicit toggle is remembered; until then the OS setting wins.
   const toggleTheme = useCallback(() => {
-    setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
+    setTheme((current) => {
+      const next = current === 'dark' ? 'light' : 'dark';
+      try {
+        window.localStorage.setItem('space-io.theme', next);
+      } catch {
+        // Storage can be unavailable (private mode); the toggle still applies for this visit.
+      }
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -479,6 +489,19 @@ export function App() {
   );
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openUpload = useCallback(() => {
+    setUploadInitial(undefined);
+    setUploadOpen(true);
+  }, []);
+  const shiftMonth = useCallback((delta: number) => {
+    setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+    setSelectedDay(null);
+  }, []);
+  // Memoised: the rail is memo-ised and reads these from context.
+  const railActions = useMemo<RailActions>(
+    () => ({ onOpenSearch: openSearch, onOpenUpload: openUpload, onShiftMonth: shiftMonth, onLock: () => void onLock() }),
+    [openSearch, openUpload, shiftMonth, onLock],
+  );
   const openPasskey = useCallback(() => setPasskeyOpen(true), []);
 
   const onAgentVaultChanged = useCallback(() => {
@@ -710,6 +733,7 @@ export function App() {
 
   const { surface } = view;
   return (
+    <RailActionsContext.Provider value={railActions}>
     <div
       onDragEnter={handleWindowDragEnter}
       onDragOver={(event) => {
@@ -869,6 +893,7 @@ export function App() {
         onVaultChanged={onAgentVaultChanged}
       />
     </div>
+    </RailActionsContext.Provider>
   );
 }
 
@@ -919,234 +944,4 @@ function findInTree(tree: TreeNode[], path: string): TreeFile | null {
     return null;
   };
   return walk(tree);
-}
-
-function LoadingScreen() {
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--paper)',
-        color: 'var(--mute)',
-        fontFamily: 'var(--font-serif)',
-        fontStyle: 'italic',
-        fontSize: 16,
-      }}
-    >
-      Opening the door…
-    </div>
-  );
-}
-
-/** Plug-in entry screen for a visitor who isn't signed into the drive yet. The
- *  drive owns login and it's passkey-only, so there's no email/passphrase form
- *  here — just a route to the drive's passkey sign-in, after which the SSO
- *  cookie brings them straight to the one-tap unlock. */
-function DriveSignInScreen() {
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--paper)',
-        color: 'var(--ink)',
-        fontFamily: 'var(--font-serif)',
-        padding: 32,
-      }}
-    >
-      <div style={{ maxWidth: 420, textAlign: 'center' }}>
-        <div
-          style={{
-            fontSize: 11,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            color: 'var(--accent)',
-            marginBottom: 14,
-            fontWeight: 600,
-          }}
-        >
-          My Space
-        </div>
-        <div style={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.015em', marginBottom: 8 }}>
-          Sign in to open your space.
-        </div>
-        <div style={{ fontSize: 14, color: 'var(--mute)', marginBottom: 24 }}>
-          Use your passkey — no email, no password.
-        </div>
-        <a
-          href={DRIVE_URL}
-          style={{
-            display: 'inline-block',
-            height: 44,
-            lineHeight: '44px',
-            padding: '0 24px',
-            borderRadius: 999,
-            background: 'var(--ink)',
-            color: 'var(--paper)',
-            fontFamily: 'var(--font-sans)',
-            fontSize: 14,
-            fontWeight: 500,
-            textDecoration: 'none',
-          }}
-        >
-          Sign in with your passkey
-        </a>
-      </div>
-    </div>
-  );
-}
-
-/** Plug-in entry screen: the visitor is signed into the drive but the editor
- *  session is locked. One tap provisions (first time) or unlocks the encrypted
- *  space via the passkey's PRF secret — the user never types a passphrase. */
-function SsoScreen({ email, onUnlocked }: { email: string | null; onUnlocked: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const open = useCallback(async () => {
-    if (busy) { return; }
-    setBusy(true);
-    setError(null);
-    try {
-      const space = await api.ssoSpace();
-      if (space.exists && space.passkey) {
-        const passphrase = await unlockWithPasskey({
-          credentialIdB64: space.passkey.credential_id_b64,
-          prfSaltB64: space.passkey.prf_salt_b64,
-          wrappedPassphraseB64: space.passkey.wrapped_passphrase_b64,
-        });
-        await api.ssoUnlock(passphrase);
-      } else {
-        const provisioned = await ssoProvision();
-        await api.ssoProvision({
-          passphrase: provisioned.passphrase,
-          credential_id_b64: provisioned.credentialIdB64,
-          prf_salt_b64: provisioned.prfSaltB64,
-          wrapped_passphrase_b64: provisioned.wrappedPassphraseB64,
-        });
-      }
-      onUnlocked();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open your space.');
-      setBusy(false);
-    }
-  }, [busy, onUnlocked]);
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--paper)',
-        color: 'var(--ink)',
-        fontFamily: 'var(--font-serif)',
-        padding: 32,
-      }}
-    >
-      <div style={{ maxWidth: 420, textAlign: 'center' }}>
-        <div
-          style={{
-            fontSize: 11,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            color: 'var(--accent)',
-            marginBottom: 14,
-            fontWeight: 600,
-          }}
-        >
-          My Space
-        </div>
-        <div style={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.015em', marginBottom: 8 }}>
-          {email ? `Welcome, ${email}.` : 'Welcome back.'}
-        </div>
-        <div style={{ fontSize: 14, color: 'var(--mute)', marginBottom: 24 }}>
-          Unlock your encrypted space with your passkey.
-        </div>
-        <button
-          type="button"
-          onClick={open}
-          disabled={busy}
-          style={{
-            height: 44,
-            padding: '0 24px',
-            borderRadius: 999,
-            border: 'none',
-            background: 'var(--ink)',
-            color: 'var(--paper)',
-            fontFamily: 'var(--font-sans)',
-            fontSize: 14,
-            fontWeight: 500,
-            cursor: busy ? 'default' : 'pointer',
-            opacity: busy ? 0.7 : 1,
-          }}
-        >
-          {busy ? 'Waiting for your passkey…' : 'Open My Space'}
-        </button>
-        {error && (
-          <div style={{ marginTop: 16, fontSize: 13, color: 'var(--accent)' }} role="alert">
-            {error}
-          </div>
-        )}
-        {DRIVE_URL && (
-          <div style={{ marginTop: 20 }}>
-            <a
-              href={DRIVE_URL}
-              style={{
-                fontSize: 13,
-                fontStyle: 'italic',
-                color: 'var(--mute)',
-                textDecoration: 'none',
-              }}
-            >
-              ← Back to the cloud drive
-            </a>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FatalScreen({ message }: { message: string }) {
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--paper)',
-        color: 'var(--ink)',
-        fontFamily: 'var(--font-serif)',
-        padding: 32,
-      }}
-    >
-      <div style={{ maxWidth: 480, textAlign: 'center' }}>
-        <div
-          style={{
-            fontSize: 11,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            color: 'var(--accent)',
-            marginBottom: 14,
-            fontWeight: 600,
-          }}
-        >
-          A small problem
-        </div>
-        <div style={{ fontSize: 22, fontWeight: 500, letterSpacing: '-0.015em' }}>{message}</div>
-      </div>
-    </div>
-  );
 }

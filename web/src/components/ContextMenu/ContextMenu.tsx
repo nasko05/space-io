@@ -17,13 +17,62 @@ interface Props {
   y: number;
   items: MenuItem[];
   onClose: () => void;
+  /** Accessible name, e.g. "Actions for Lisbon, day three". */
+  label?: string;
 }
 
-/** Generic right-click menu. Positions itself at (x, y), flips to fit
- * the viewport, closes on outside click / Escape / item activation. */
-export function ContextMenu({ open, x, y, items, onClose }: Props) {
+/** Generic item menu (right-click or a ⋯ button). Positions itself at (x, y),
+ * flips to fit the viewport, and closes on outside click / Escape / Tab /
+ * item activation. Keyboard: focus starts on the first item, ↑/↓/Home/End
+ * move, and focus returns to the opener on close. */
+export function ContextMenu({ open, x, y, items, onClose, label }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const [coords, setCoords] = useState({ left: x, top: y });
+
+  const menuItems = () =>
+    Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+
+  // Move focus in when the menu opens; hand it back to the opener when it closes.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    menuItems()[0]?.focus();
+    return () => {
+      const opener = openerRef.current;
+      if (opener && opener.isConnected) {
+        opener.focus();
+      }
+    };
+  }, [open]);
+
+  function onMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const list = menuItems();
+    if (list.length === 0) {
+      return;
+    }
+    const index = list.indexOf(document.activeElement as HTMLButtonElement);
+    let next: number | null = null;
+    if (event.key === 'ArrowDown') {
+      next = index < 0 || index === list.length - 1 ? 0 : index + 1;
+    } else if (event.key === 'ArrowUp') {
+      next = index <= 0 ? list.length - 1 : index - 1;
+    } else if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = list.length - 1;
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (next !== null) {
+      event.preventDefault();
+      list[next].focus();
+    }
+  }
 
   useLayoutEffect(() => {
     if (!open) {
@@ -82,16 +131,19 @@ export function ContextMenu({ open, x, y, items, onClose }: Props) {
       className={styles.menu}
       style={{ left: coords.left, top: coords.top }}
       role="menu"
+      aria-label={label}
+      onKeyDown={onMenuKeyDown}
       onContextMenu={(event) => event.preventDefault()}
     >
       {items.map((item, i) =>
         item.divider ? (
-          <div key={`d${i}`} className={styles.divider} />
+          <div key={`d${i}`} className={styles.divider} role="separator" />
         ) : (
           <button
             key={item.label + i}
             type="button"
             role="menuitem"
+            tabIndex={-1}
             disabled={item.disabled}
             className={`${styles.item} ${item.destructive ? styles.destructive : ''}`}
             onClick={() => {

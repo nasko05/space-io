@@ -64,7 +64,7 @@
 
 .error {
   font-family: var(--font-serif);
-  color: #c44a2a;
+  color: var(--danger);
   padding: 24px;
   font-style: italic;
 }

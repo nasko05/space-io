@@ -1,53 +1,84 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--scrim);
+  display: flex;
+  justify-content: flex-end;
+}
+
 .panel {
-  width: 300px;
-  flex: 0 0 300px;
+  width: min(400px, 100%);
+  height: 100%;
+  background: var(--paper-warm);
   border-left: 1px solid var(--rule);
-  background: linear-gradient(180deg, var(--panel-sheen), rgba(255, 255, 255, 0));
+  box-shadow: var(--shadow-3);
   display: flex;
   flex-direction: column;
   font-family: var(--font-sans);
   overflow: hidden;
+  outline: none;
+  animation: historyIn 0.18s ease;
+}
+
+@keyframes historyIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
 }
 
 .header {
-  height: 44px;
   display: flex;
   align-items: center;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--rule);
-  gap: 10px;
-  font-size: 12px;
-  color: var(--mute);
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3) var(--space-2) var(--space-5);
 }
 
 .title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--ink);
+  gap: var(--space-2);
+  margin: 0;
+  flex: 1;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
   font-weight: 500;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.intro {
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--mute);
+  border-bottom: 1px solid var(--rule);
 }
 
 .path {
+  display: block;
+  margin-top: var(--space-1);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--mute);
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: 1;
 }
 
 .close {
-  color: var(--mute);
-  padding: 4px;
-  border-radius: 4px;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
 }
 
 .close:hover {
-  color: var(--ink-2);
-  background: rgba(0, 0, 0, 0.04);
+  color: var(--ink);
+  background: var(--warm);
 }
 
 .body {
@@ -69,7 +100,7 @@
 }
 
 .error {
-  color: #c44a2a;
+  color: var(--danger);
   padding: 12px;
   font-size: 12px;
 }
@@ -93,6 +124,7 @@
 
 .entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
@@ -135,7 +167,7 @@
   flex-wrap: wrap;
   gap: 5px;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--mute);
 }
 
@@ -145,7 +177,7 @@
 
 .entryHash {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   background: var(--warm);
   padding: 0 5px;
   border-radius: 3px;
@@ -154,13 +186,14 @@
 
 .entryHead {
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
   margin-left: auto;
-  background: rgba(178, 90, 58, 0.08);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   padding: 1px 6px;
   border-radius: 999px;
 }
@@ -169,13 +202,14 @@
   flex-shrink: 0;
   align-self: center;
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--ink-2);
   background: transparent;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  padding: 3px 10px;
+  height: 32px;
+  padding: 0 12px;
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
@@ -189,4 +223,45 @@
 .restoreBtn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.confirm {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: 32px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.confirm span {
+  margin-right: auto;
+}
+
+.confirmYes,
+.confirmNo {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.confirmYes {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.confirmNo {
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .panel {
+    width: 100%;
+    border-left: 0;
+  }
 }

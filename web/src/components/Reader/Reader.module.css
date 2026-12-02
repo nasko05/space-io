@@ -13,14 +13,15 @@
 }
 
 .toolbar {
-  height: 44px;
+  min-height: 60px;
   display: flex;
   align-items: center;
-  padding: 0 32px;
+  flex-wrap: wrap;
+  padding: 10px 24px 10px 32px;
   border-bottom: 1px solid var(--rule);
-  gap: 18px;
+  gap: 8px 16px;
   color: var(--mute);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .crumb {
@@ -51,8 +52,8 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .meta {
@@ -66,7 +67,7 @@
   align-items: center;
   gap: 6px;
   color: var(--mute);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
 }
 
@@ -75,7 +76,7 @@
 }
 
 .saveStatusError {
-  color: #c44a2a;
+  color: var(--danger);
 }
 
 .saveDot {
@@ -87,20 +88,20 @@
 
 .toolBtn {
   color: var(--ink-2);
-  height: 26px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  letter-spacing: 0.02em;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .toolBtn:hover {
-  background: var(--seg-bg);
+  background: var(--warm);
   color: var(--ink);
 }
 
@@ -109,32 +110,37 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--seg-bg);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--warm);
 }
 
-.modeGroup .toolBtn {
-  height: 22px;
-  border-radius: 7px;
+.modeBtn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
-.modeGroup .toolBtn:hover {
-  background: var(--panel-sheen);
+.modeBtn:hover {
+  color: var(--ink);
 }
 
-.modeGroup .toolBtnActive {
+.modeBtnActive,
+.modeBtnActive:hover {
   background: var(--surface);
-  box-shadow: 0 1px 3px var(--shadow-soft), 0 1px 2px var(--shadow-soft);
-}
-
-.modeGroup .toolBtnActive:hover {
-  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
 }
 
 .kbd {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--mute);
   padding: 0 4px;
@@ -149,45 +155,9 @@
   border-color: transparent;
 }
 
-.searchPill {
-  position: absolute;
-  top: 8px;
-  right: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid var(--rule);
-  color: var(--mute);
-  font-size: 12px;
-  min-width: 240px;
-  z-index: 2;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-  font-family: inherit;
-}
 
-.searchPill:hover {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: var(--accent-soft);
-  color: var(--ink-2);
-}
 
-.searchPill > span {
-  flex: 1;
-}
 
-.searchPill kbd {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--mute);
-  padding: 1px 5px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-}
 
 .contentRow {
   flex: 1;
@@ -208,8 +178,8 @@
   padding: 52px 48px 30vh;
   font-family: var(--font-serif);
   color: var(--ink);
-  line-height: 1.6;
-  font-size: 17px;
+  line-height: 1.7;
+  font-size: var(--text-lg);
 }
 
 .splitRow {
@@ -235,7 +205,7 @@
 
 .dateline {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--mute);
@@ -260,7 +230,7 @@
 
 .title {
   font-family: var(--font-serif);
-  font-size: 46px;
+  font-size: var(--text-4xl);
   line-height: 1.05;
   font-weight: 500;
   margin: 0 0 26px;
@@ -307,7 +277,7 @@
 
 .promptsLabel {
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--accent);
@@ -343,10 +313,14 @@
   resize: vertical;
   background: transparent;
   font-family: var(--font-serif);
-  font-size: 17px;
-  line-height: 1.65;
+  font-size: var(--text-lg);
+  line-height: 1.7;
   color: var(--ink);
   padding: 0;
+}
+
+.editor:focus-visible {
+  box-shadow: -14px 0 0 -12px var(--focus);
 }
 
 .autocomplete {
@@ -365,7 +339,7 @@
 }
 
 .autocompleteLabel {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--mute);
@@ -417,7 +391,7 @@
 .linkedLabel {
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -443,21 +417,24 @@
   background: var(--ink);
   color: var(--paper);
   border-radius: 999px;
-  padding: 8px 14px;
+  padding: 4px 8px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 2px;
   font-family: var(--font-sans);
-  font-size: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-2);
 }
 
 .inkBtn {
   background: transparent;
   border: none;
   color: var(--paper);
-  padding: 2px 4px;
-  border-radius: 4px;
+  min-width: 36px;
+  height: 36px;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
   font: inherit;
   display: inline-flex;
   align-items: center;
@@ -467,7 +444,13 @@
 }
 
 .inkBtn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+/* The bar is ink-coloured, so the ring uses the paper colour to stay visible. */
+.inkBtn:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: -2px;
 }
 
 .inkH1 {
@@ -484,8 +467,9 @@
 
 .inkSep {
   width: 1px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.18);
+  height: 18px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--paper) 25%, transparent);
 }
 
 .inkStrong {
@@ -508,15 +492,9 @@
 
 .inkMono {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.inkSparkle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--accent-soft);
-}
 
 .checkpointWrap {
   position: relative;
@@ -546,7 +524,7 @@
 }
 
 .checkpointHint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   margin-bottom: 8px;
   letter-spacing: 0.01em;
@@ -565,14 +543,15 @@
 }
 
 .checkpointInput:focus {
-  outline: none;
-  border-color: var(--accent-soft);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-color: var(--focus);
 }
 
 .checkpointError {
   margin-top: 8px;
-  font-size: 11px;
-  color: #c44a2a;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .checkpointActions {
@@ -587,7 +566,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   font-family: inherit;
   cursor: pointer;
@@ -612,4 +591,41 @@
 .checkpointSave:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Phones: leave room for the rail's bottom navigation bar. */
+@media (max-width: 900px) {
+  .layout {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 900px) {
+  .toolbar {
+    padding: 8px 12px 8px 16px;
+  }
+
+  .meta,
+  .kbd,
+  .modeSplit {
+    display: none;
+  }
+
+  .article {
+    padding: 28px 20px 40vh;
+  }
+
+  .title {
+    font-size: 32px;
+  }
+
+  .splitRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inkBar {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+  }
 }

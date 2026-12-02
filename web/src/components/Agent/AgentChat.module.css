@@ -48,7 +48,7 @@
 }
 
 .subtitle {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   display: flex;
   align-items: center;
@@ -99,7 +99,7 @@
   align-self: flex-end;
   max-width: 88%;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   padding: 8px 12px;
   border-radius: 14px 14px 4px 14px;
   font-size: 14px;
@@ -213,7 +213,7 @@
 }
 
 .proposalsLabel {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--accent);
@@ -291,7 +291,7 @@
 
 .approveBtn {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .approveBtn:hover:not(:disabled) {
@@ -336,7 +336,7 @@
 }
 
 .error {
-  color: #c44a2a;
+  color: var(--danger);
   font-size: 12.5px;
   font-family: var(--font-serif);
   font-style: italic;
@@ -365,7 +365,8 @@
 }
 
 .input:focus {
-  outline: none;
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
   border-color: var(--accent);
 }
 

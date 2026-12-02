@@ -7,7 +7,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { WindowChrome } from '../WindowChrome/WindowChrome';
+import { SpaceShell } from '../Shell/SpaceShell';
+import { useRailActions } from '../Rail/RailActions';
 import { SpaceRail } from '../Rail/SpaceRail';
 import { SpaceCard } from './SpaceCard';
 import {
@@ -17,12 +18,12 @@ import {
   Download as DownloadIcon,
   Folder,
   FolderOpen,
+  ChevronLeft,
   MoreHorizontal,
-  Moon,
   Pencil,
   Plus,
-  Sun,
   Tag,
+  Upload as UploadIcon,
 } from '../icons/Icon';
 import { ContextMenu, MenuItem } from '../ContextMenu/ContextMenu';
 import { RenameDialog } from '../VaultDialogs/RenameDialog';
@@ -122,6 +123,7 @@ export function SpaceVault({
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(EMPTY_MENU);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
+  const railActions = useRailActions();
 
   const { shelves, totalFiles, knownPaths } = useMemo(() => {
     const shelves: Shelf[] = [];
@@ -196,6 +198,19 @@ export function SpaceVault({
     setSelection(EMPTY_SELECTION);
     setAnchor(null);
   }, []);
+
+  // Esc clears the selection (when no dialog or menu is handling it).
+  useEffect(() => {
+    if (selection.size === 0 || dialog.kind !== 'none' || menu.open) { return undefined; }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) { return; }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [role="dialog"]')) { return; }
+      clearSelection();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selection.size, dialog.kind, menu.open, clearSelection]);
 
   const onCardToggleSelect = useCallback(
     (file: TreeFile, mods: { shift?: boolean; cmd?: boolean }) => {
@@ -416,26 +431,12 @@ export function SpaceVault({
   }, [dialog, tree]);
 
   return (
-    <div className={styles.root}>
-      <WindowChrome
-        title="SpaceIO · my space"
-        right={
-          <>
-            <span className={styles.chromeCount}>{totalFiles} items</span>
-            {onToggleTheme && (
-              <button
-                type="button"
-                className={styles.themeBtn}
-                onClick={onToggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              >
-                {theme === 'dark' ? <Moon size={13} /> : <Sun size={13} />}
-              </button>
-            )}
-          </>
-        }
-      />
+    <SpaceShell
+      mode={`${totalFiles} ${totalFiles === 1 ? 'item' : 'items'}`}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      onLock={railActions.onLock}
+    >
       <div className={styles.layout}>
         <SpaceRail
           calendar={calendar}
@@ -456,7 +457,10 @@ export function SpaceVault({
         <main className={styles.main}>
           <header className={styles.header}>
             <div className={styles.headerText}>
-              <div className={styles.eyebrow}>My space</div>
+              <button type="button" className={styles.backLink} onClick={onBackToReader}>
+                <ChevronLeft size={14} aria-hidden /> Journal
+              </button>
+              <div className={styles.eyebrow}>Shelf · {totalFiles} {totalFiles === 1 ? 'item' : 'items'}</div>
               <h1 className={styles.title}>
                 Everything I've kept,
                 <br />
@@ -470,14 +474,21 @@ export function SpaceVault({
                 onClick={() => setDialog({ kind: 'create-folder' })}
                 title="Create a folder anywhere in the tree"
               >
-                <Plus size={12} /> New folder
+                <Plus size={16} aria-hidden /> New folder
               </button>
+              {railActions.onOpenUpload && (
+                <button type="button" className={`${styles.viewBtn} ${styles.viewBtnPrimary}`} onClick={railActions.onOpenUpload}>
+                  <UploadIcon size={16} aria-hidden /> Upload
+                </button>
+              )}
             </div>
           </header>
 
           {selection.size > 0 && (
-            <div className={styles.bulkBar} role="toolbar">
-              <span className={styles.bulkCount}>{selection.size} selected</span>
+            <div className={styles.bulkBar} role="toolbar" aria-label="Selection actions">
+              <span className={styles.bulkCount} role="status">
+                {selection.size} selected
+              </span>
               <button
                 type="button"
                 className={styles.bulkBtn}
@@ -504,8 +515,9 @@ export function SpaceVault({
                 className={styles.bulkClear}
                 onClick={clearSelection}
                 title="Clear selection (Esc)"
+                aria-label="Clear selection"
               >
-                Clear
+                <Close size={14} aria-hidden /> Clear
               </button>
             </div>
           )}
@@ -531,7 +543,6 @@ export function SpaceVault({
                 onCardContextMenu={onCardContextMenu}
                 onCardToggleSelect={onCardToggleSelect}
                 onDropFile={onShelfDrop}
-                onBackToReader={onBackToReader}
                 onFolderMenu={onShelfFolderMenu}
               />
             ))}
@@ -606,7 +617,7 @@ export function SpaceVault({
           onConfirm={handleDelete}
         />
       )}
-    </div>
+    </SpaceShell>
   );
 }
 
@@ -694,7 +705,6 @@ interface VaultShelfProps {
   onCardContextMenu: (file: TreeFile, x: number, y: number) => void;
   onCardToggleSelect: (file: TreeFile, mods: { shift?: boolean; cmd?: boolean }) => void;
   onDropFile: (folderPath: string, droppedPath: string) => void;
-  onBackToReader: () => void;
   onFolderMenu: (folder: TreeFolder, x: number, y: number) => void;
 }
 
@@ -711,12 +721,13 @@ const VaultShelf = memo(function VaultShelf({
   onCardContextMenu,
   onCardToggleSelect,
   onDropFile,
-  onBackToReader,
   onFolderMenu,
 }: VaultShelfProps) {
   const { isDropTarget, dragProps } = useFolderDropTarget(folder.path, onDropFile);
+  const [expanded, setExpanded] = useState(false);
+  const truncated = files.length > SHELF_VISIBLE_LIMIT;
 
-  const visible = files.length > SHELF_VISIBLE_LIMIT ? files.slice(0, SHELF_VISIBLE_LIMIT) : files;
+  const visible = truncated && !expanded ? files.slice(0, SHELF_VISIBLE_LIMIT) : files;
 
   return (
     <section className={`${styles.shelf} ${isDropTarget ? styles.shelfDrop : ''}`} {...dragProps}>
@@ -729,9 +740,14 @@ const VaultShelf = memo(function VaultShelf({
           — {totalCount} {totalCount === 1 ? 'item' : 'items'}
         </span>
         <span className={styles.shelfRule} />
-        {files.length > visible.length && (
-          <button type="button" className={styles.shelfMore} onClick={onBackToReader}>
-            see all →
+        {truncated && (
+          <button
+            type="button"
+            className={styles.shelfMore}
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+          >
+            {expanded ? 'Show fewer' : `Show all ${files.length}`}
           </button>
         )}
         <button
@@ -741,10 +757,11 @@ const VaultShelf = memo(function VaultShelf({
             const rect = event.currentTarget.getBoundingClientRect();
             onFolderMenu(folder, rect.right, rect.bottom);
           }}
-          aria-label={`Manage ${folder.name}`}
+          aria-label={`Folder actions for ${folder.name}`}
+          aria-haspopup="menu"
           title="Rename, move, or delete this folder"
         >
-          <MoreHorizontal size={14} />
+          <MoreHorizontal size={16} aria-hidden />
         </button>
       </div>
 

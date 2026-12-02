@@ -22,9 +22,7 @@ import {
   Pencil,
   Pin,
   Search,
-  Sparkle,
   Split,
-  Tag,
 } from '../icons/Icon';
 import { extractTitle, stripFirstH1 } from '../../lib/markdown';
 import { saveStatusLabel, useAutosave } from '../../lib/useAutosave';
@@ -426,6 +424,7 @@ export function Reader({
         onBlur={() => window.setTimeout(() => setAc(EMPTY_AC), 120)}
         spellCheck
         placeholder="Begin where you are."
+        aria-label="Entry text (Markdown)"
       />
       {ac.open && (
         <div className={styles.autocomplete} role="listbox">
@@ -456,10 +455,8 @@ export function Reader({
   const datelineBlock = (
     <div className={styles.dateline}>
       <span>{formatDateline(updated)}</span>
-      <span className={styles.datelineRule} />
-      <span className={styles.tags}>
-        <Tag size={11} /> journal · {mode === 'preview' ? 'morning-pages' : 'drafting'}
-      </span>
+      <span className={styles.datelineRule} aria-hidden />
+      <span className={styles.tags}>{mode === 'preview' ? 'reading' : 'drafting'}</span>
     </div>
   );
 
@@ -500,16 +497,16 @@ export function Reader({
         />
         <main className={styles.main}>
           <div className={styles.toolbar}>
-            <div className={styles.crumb}>
-              <Folder size={13} />
+            <nav className={styles.crumb} aria-label="Location">
+              <Folder size={14} aria-hidden />
               {folderSegments.map((segment, i) => (
                 <span key={i} className={styles.crumbSeg}>
                   {segment}
-                  <Chevron size={10} />
+                  <Chevron size={12} aria-hidden />
                 </span>
               ))}
-              <span className={styles.crumbFile}>{fileName}</span>
-            </div>
+              <span className={styles.crumbFile} aria-current="page">{fileName}</span>
+            </nav>
             <div className={styles.toolbarRight}>
               {saveLabel && (
                 <span
@@ -535,7 +532,7 @@ export function Reader({
                 aria-label="Search"
                 title="Search (⌘K)"
               >
-                <Search size={12} /> <kbd className={styles.kbd}>⌘K</kbd>
+                <Search size={14} aria-hidden /> <kbd className={styles.kbd} aria-hidden>⌘K</kbd>
               </button>
               {onCheckpoint && (
                 <div className={styles.checkpointWrap} ref={checkpointWrapRef}>
@@ -547,8 +544,10 @@ export function Reader({
                       setCheckpointOpen((open) => !open);
                     }}
                     title="Save a checkpoint you can return to"
+                    aria-haspopup="dialog"
+                    aria-expanded={checkpointOpen}
                   >
-                    <Pin size={12} /> Checkpoint
+                    <Pin size={14} aria-hidden /> Checkpoint
                     {dirtySinceCheckpoint && (
                       <span className={styles.checkpointDot} aria-label="unsaved changes" />
                     )}
@@ -602,34 +601,39 @@ export function Reader({
                 className={`${styles.toolBtn} ${historyOpen ? styles.toolBtnActive : ''}`}
                 onClick={() => setHistoryOpen((open) => !open)}
                 title="Version history"
+                aria-haspopup="dialog"
+                aria-expanded={historyOpen}
               >
-                <Branch size={12} /> History
+                <Branch size={14} aria-hidden /> History
               </button>
-              <div className={styles.modeGroup} role="group" aria-label="View mode">
+              <div className={styles.modeGroup} role="group" aria-label="Editor mode">
                 <button
                   type="button"
-                  className={`${styles.toolBtn} ${mode === 'preview' ? styles.toolBtnActive : ''}`}
+                  className={`${styles.modeBtn} ${mode === 'preview' ? styles.modeBtnActive : ''}`}
+                  aria-pressed={mode === 'preview'}
                   onClick={() => {
                     void flush();
                     setMode('preview');
                   }}
                 >
-                  <Eye size={12} /> Preview
+                  <Eye size={14} aria-hidden /> Read
                 </button>
                 <button
                   type="button"
-                  className={`${styles.toolBtn} ${mode === 'split' ? styles.toolBtnActive : ''}`}
+                  className={`${styles.modeBtn} ${styles.modeSplit} ${mode === 'split' ? styles.modeBtnActive : ''}`}
+                  aria-pressed={mode === 'split'}
                   onClick={() => setMode('split')}
-                  title="Editor + preview side by side"
+                  title="Editor and preview side by side"
                 >
-                  <Split size={12} /> Split
+                  <Split size={14} aria-hidden /> Split
                 </button>
                 <button
                   type="button"
-                  className={`${styles.toolBtn} ${mode === 'edit' ? styles.toolBtnActive : ''}`}
+                  className={`${styles.modeBtn} ${mode === 'edit' ? styles.modeBtnActive : ''}`}
+                  aria-pressed={mode === 'edit'}
                   onClick={() => setMode('edit')}
                 >
-                  <Pencil size={12} /> Edit
+                  <Pencil size={14} aria-hidden /> Write
                 </button>
               </div>
             </div>
@@ -721,26 +725,24 @@ export function Reader({
           </div>
 
           {(mode === 'edit' || mode === 'split') && (
-            <div className={styles.inkBar}>
+            <div className={styles.inkBar} role="toolbar" aria-label="Formatting">
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  prefixLine('# ');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => prefixLine('# ')}
                 title="Heading 1"
+                aria-label="Heading 1"
               >
                 <span className={styles.inkH1}>H1</span>
               </button>
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  prefixLine('## ');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => prefixLine('## ')}
                 title="Heading 2"
+                aria-label="Heading 2"
               >
                 <span className={styles.inkH2}>H2</span>
               </button>
@@ -748,22 +750,20 @@ export function Reader({
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  wrapSelection('**');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => wrapSelection('**')}
                 title="Bold (⌘B)"
+                aria-label="Bold (⌘B)"
               >
                 <strong className={styles.inkStrong}>B</strong>
               </button>
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  wrapSelection('*');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => wrapSelection('*')}
                 title="Italic (⌘I)"
+                aria-label="Italic (⌘I)"
               >
                 <em className={styles.inkEm}>I</em>
               </button>
@@ -771,54 +771,43 @@ export function Reader({
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  prefixLine('> ');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => prefixLine('> ')}
                 title="Quote"
+                aria-label="Quote"
               >
                 <span className={styles.inkMute}>“ ”</span>
               </button>
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  wrapSelection('`');
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => wrapSelection('`')}
                 title="Inline code"
+                aria-label="Inline code"
               >
                 <span className={`${styles.inkMute} ${styles.inkMono}`}>{'</>'}</span>
               </button>
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  insertAtCursor('![](url)', 2);
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => insertAtCursor('![](url)', 2)}
                 title="Image"
+                aria-label="Image"
               >
                 <ImageIcon size={13} />
               </button>
               <button
                 type="button"
                 className={styles.inkBtn}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  insertAtCursor('[](url)', 1);
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => insertAtCursor('[](url)', 1)}
                 title="Link"
+                aria-label="Link"
               >
                 <Link size={13} />
               </button>
-              <span className={styles.inkSep} />
-              <span
-                className={`${styles.inkBtn} ${styles.inkSparkle}`}
-                title="AI-improve (coming soon)"
-              >
-                <Sparkle size={12} /> Improve
-              </span>
             </div>
           )}
         </main>

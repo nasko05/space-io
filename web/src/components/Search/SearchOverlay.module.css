@@ -2,27 +2,36 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(31, 26, 20, 0.35);
+  background: var(--scrim);
   backdrop-filter: blur(3px);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 12vh;
+  padding: 12vh 16px 16px;
   font-family: var(--font-sans);
 }
 
 .panel {
   width: 100%;
-  max-width: 640px;
-  background: var(--paper);
-  border-radius: 14px;
-  box-shadow:
-    0 30px 80px rgba(40, 25, 10, 0.32),
-    0 0 0 1px rgba(40, 25, 10, 0.06);
+  max-width: 680px;
+  background: var(--paper-warm);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-3);
   display: flex;
   flex-direction: column;
-  max-height: 70vh;
+  max-height: 76vh;
   overflow: hidden;
+  outline: none;
+}
+
+.groupLabel {
+  padding: 12px 22px 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
 }
 
 .inputRow {
@@ -32,6 +41,10 @@
   padding: 18px 22px;
   border-bottom: 1px solid var(--rule);
   color: var(--mute);
+}
+
+.inputRow:focus-within {
+  box-shadow: inset 0 -2px 0 var(--focus);
 }
 
 .input {
@@ -53,12 +66,12 @@
 
 .kbd {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--mute);
-  padding: 2px 6px;
+  background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  padding: 2px 6px;
 }
 
 .results {
@@ -81,7 +94,7 @@
 .emptyHint {
   font-family: var(--font-sans);
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--mute);
   display: inline-block;
@@ -100,9 +113,13 @@
   transition: background 0.08s;
 }
 
-.hit:hover,
-.hitActive {
+.hit:hover {
   background: var(--warm);
+}
+
+.hitActive {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .hitTitle {
@@ -116,7 +133,7 @@
 
 .hitPath {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--mute);
   letter-spacing: 0.02em;
   margin-bottom: 6px;
@@ -131,18 +148,23 @@
 }
 
 .mark {
-  background: rgba(178, 90, 58, 0.18);
-  color: var(--accent);
+  background: transparent;
+  color: var(--accent-ink);
   font-weight: 600;
-  border-radius: 2px;
-  padding: 0 2px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Muted text sits on the tinted active row, so lift it to keep 4.5:1. */
+.hitActive .hitPath {
+  color: var(--ink-2);
 }
 
 .footer {
   display: flex;
   justify-content: space-between;
   padding: 10px 22px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
   border-top: 1px solid var(--rule);
   background: rgba(0, 0, 0, 0.02);
@@ -150,10 +172,29 @@
 
 .footerHint kbd {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 5px;
   border: 1px solid var(--rule);
   border-radius: 3px;
   margin: 0 2px;
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+
+@media (max-width: 720px) {
+  .scrim {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .panel {
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
+/* The wrapper draws the focus ring; don't double it on the bare input. */
+.input:focus-visible {
+  outline: none;
 }
