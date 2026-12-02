@@ -46,6 +46,14 @@ describe('SearchOverlay', () => {
     expect(onSelect).toHaveBeenCalledWith('Journal/day-one.md');
   });
 
+  it('has a visible Close button (phones have no Escape key)', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<SearchOverlay open onClose={onClose} onSelect={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Close search' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on Escape', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

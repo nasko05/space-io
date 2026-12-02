@@ -1,7 +1,7 @@
 import { ChangeEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api, SearchHit } from '../../api/client';
 import { Dialog } from '../Dialog/Dialog';
-import { Search } from '../icons/Icon';
+import { Close, Search } from '../icons/Icon';
 import styles from './SearchOverlay.module.css';
 
 /** Notes are Markdown files; everything else (PDFs, photos, …) is a file. */
@@ -133,7 +133,10 @@ export function SearchOverlay({ open, onClose, onSelect }: Props) {
           spellCheck={false}
           autoComplete="off"
         />
-        <kbd className={styles.kbd} aria-hidden>esc</kbd>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close search" title="Close (Esc)">
+          <span className={styles.closeText} aria-hidden>Close</span>
+          <Close size={18} className={styles.closeIcon} aria-hidden />
+        </button>
       </div>
 
       <div className={styles.results}>
