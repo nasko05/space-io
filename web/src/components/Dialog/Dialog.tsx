@@ -1,4 +1,5 @@
 import { FormEvent, MouseEvent, ReactNode, RefObject, useRef } from 'react';
+import { useBackToClose } from '../../lib/useBackToClose';
 import { useFocusTrap } from '../../lib/useFocusTrap';
 import styles from './Dialog.module.css';
 
@@ -24,7 +25,8 @@ interface Props {
 
 /**
  * Accessible modal: role="dialog" + aria-modal, focus moved in and trapped,
- * Escape and scrim click close it, and focus returns to the opener.
+ * Escape, scrim click and the browser's Back close it, and focus returns to the
+ * opener.
  */
 export function Dialog({
   onClose,
@@ -41,6 +43,7 @@ export function Dialog({
 }: Props) {
   const panelRef = useRef<HTMLElement | null>(null);
   useFocusTrap(panelRef, { onEscape: onClose, initialFocus });
+  useBackToClose(onClose);
 
   const onScrimMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (closeOnScrim && event.target === event.currentTarget) onClose();

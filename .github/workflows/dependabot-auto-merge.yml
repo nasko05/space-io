@@ -1,0 +1,100 @@
+# Merge Dependabot patch/minor updates once CI has passed on them.
+#
+# Two steps, because the update type is only known on the PR event and the CI
+# result only on the CI run:
+#   1. classify (pull_request): Dependabot's PRs get the `automerge` label when
+#      the update is a patch or minor bump; majors get a comment and wait for a
+#      human.
+#   2. merge (workflow_run of "CI"): when CI finishes successfully on a labelled
+#      Dependabot PR, squash-merge it, pinned to the exact commit CI tested
+#      (`sha=`), so a newer push is never merged untested.
+#
+# No repository settings are needed: no "Allow auto-merge", no approval, no
+# required checks. Shows as "skipped" on everyone else's PRs; that is expected.
+#
+# A merge made with GITHUB_TOKEN does not trigger other workflows, so the CI run
+# on main (and the deploy that follows it) waits for the next human merge.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  classify:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mark patch/minor updates to merge once CI passes
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+            steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
+            -f name=automerge -f color=0e8a16 \
+            -f description="Dependabot patch/minor: merged when CI passes" --silent 2>/dev/null || true
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f "labels[]=automerge" --silent
+
+      - name: Leave a note on major updates
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            -f body="Major version upgrade — not auto-merged, needs a human review." --silent
+
+  merge:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge if CI passed on the PR's current head
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" \
+            --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No open PR for $HEAD_BRANCH; nothing to merge."
+            exit 0
+          fi
+          read -r author head labelled < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" \
+            --jq '[.user.login, .head.sha, ([.labels[].name] | index("automerge") != null)] | @tsv')
+          if [ "$author" != "dependabot[bot]" ] || [ "$labelled" != "true" ]; then
+            echo "PR #$pr is not a labelled Dependabot patch/minor update; leaving it."
+            exit 0
+          fi
+          if [ "$head" != "$HEAD_SHA" ]; then
+            echo "PR #$pr moved on to $head; CI on that commit decides."
+            exit 0
+          fi
+          if out=$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/merge" \
+            -f merge_method=squash -f sha="$HEAD_SHA" 2>&1); then
+            echo "Merged PR #$pr at $HEAD_SHA."
+          else
+            # E.g. a conflict after another update merged; Dependabot rebases
+            # the PR and the next green CI run merges it.
+            echo "::notice::PR #$pr not merged yet: $out"
+          fi

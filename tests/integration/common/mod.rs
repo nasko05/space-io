@@ -20,7 +20,7 @@ use tower::ServiceExt;
 
 use space_io::routes;
 use space_io::space::rate_limit::RateLimiter;
-use space_io::space::session::SessionStore;
+use space_io::space::session::{SessionStore, SESSIONS_DIRNAME};
 use space_io::space::test_helpers::seed_space_dir;
 use space_io::space::Space;
 use space_io::sso::{mint_hs256, SsoConfig};
@@ -49,7 +49,7 @@ impl Harness {
         std::fs::create_dir_all(tempdir.path()).expect("mkdir root");
         let state = AppState::new(
             tempdir.path().to_path_buf(),
-            SessionStore::new(),
+            SessionStore::new(tempdir.path().join(SESSIONS_DIRNAME)),
             RateLimiter::new(),
             AppConfig { cookie_secure },
         )
@@ -71,7 +71,7 @@ impl Harness {
         std::fs::create_dir_all(tempdir.path()).expect("mkdir root");
         let mut state = AppState::new(
             tempdir.path().to_path_buf(),
-            SessionStore::new(),
+            SessionStore::new(tempdir.path().join(SESSIONS_DIRNAME)),
             RateLimiter::new(),
             AppConfig {
                 cookie_secure: false,
@@ -103,7 +103,7 @@ impl Harness {
     pub fn reopen(self) -> Self {
         let state = AppState::new(
             self.tempdir.path().to_path_buf(),
-            SessionStore::new(),
+            SessionStore::new(self.tempdir.path().join(SESSIONS_DIRNAME)),
             RateLimiter::new(),
             AppConfig {
                 cookie_secure: false,
@@ -206,7 +206,7 @@ impl Harness {
 
         RegisteredUser {
             email: entry.email.clone(),
-            cookie: cookie.to_string(),
+            cookie,
             user_dir,
         }
     }

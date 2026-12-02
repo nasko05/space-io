@@ -155,6 +155,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::space::session::SESSIONS_DIRNAME;
     use crate::space::test_helpers::seed_space_dir;
     use tempfile::TempDir;
 
@@ -162,7 +163,7 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         let state = AppState::new(
             dir.path().to_path_buf(),
-            SessionStore::new(),
+            SessionStore::new(dir.path().join(SESSIONS_DIRNAME)),
             RateLimiter::new(),
             AppConfig {
                 cookie_secure: true,

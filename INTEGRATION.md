@@ -24,8 +24,11 @@ standalone app.**
 4. The space is keyed by the drive's stable user id (`sub`), so it survives email
    changes and needs no email→id mapping.
 
-The server only ever holds the passphrase in its in-memory session (exactly as
-the standalone unlock does); the key is derived client-side from the passkey.
+The server holds the passphrase only in the session (exactly as the standalone
+unlock does); the key is derived client-side from the passkey. The session lasts
+7 days from last use (30 days at most) and survives browser restarts and
+redeploys: its record on disk is sealed to a key that only the session cookie
+holds. **Lock** ends it.
 
 **Login is passkey-only.** In plug-in mode the editor never shows an
 email/password form. Open it without a drive session and it routes you to the
@@ -63,7 +66,8 @@ deployment:
 3. **Log out, then sign in** to the drive with that passkey (email-less). ✅ you're in.
 4. Click **"My Space"** → editor → **"Open My Space"** → one passkey tap → your
    encrypted space provisions and the reader opens. ✅
-5. **Lock** (the editor's lock control) and reload → one tap unlocks the same space. ✅
+5. Close the browser, reopen **My Space** → still unlocked, no tap. ✅ Then
+   **Lock** (the editor's lock control) and reload → one tap unlocks the same space. ✅
 6. From the editor, click **"Cloud drive"** → back on the drive, still signed in. ✅
 7. **Log out on the drive** → reopen the editor → it no longer auto-recognizes you. ✅
 8. **Standalone check:** unset `SPACEIO_SSO_JWT_SECRET` (editor) and

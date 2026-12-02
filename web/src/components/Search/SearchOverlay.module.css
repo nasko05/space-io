@@ -64,14 +64,36 @@
   font-style: italic;
 }
 
-.kbd {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--mute);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 2px 6px;
+.close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -12px -10px 0;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  appearance: none;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Stays transparent on hover and tap; only the text darkens. */
+.close:hover,
+.close:active {
+  color: var(--ink);
+}
+
+/* Desktop: an icon (Esc also closes). Phones: a word, easier to find. */
+.closeText {
+  display: none;
 }
 
 .results {
@@ -191,6 +213,19 @@
     max-width: none;
     max-height: none;
     border-radius: 0;
+  }
+
+  .closeText {
+    display: inline;
+  }
+
+  .closeIcon {
+    display: none;
+  }
+
+  /* No keyboard on a phone, so no key hints. */
+  .footerHint {
+    display: none;
   }
 }
 

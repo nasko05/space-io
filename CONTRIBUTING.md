@@ -106,6 +106,7 @@ changed the contract.
 | `src/crypto/age_io.rs` | Encrypt → decrypt with the same passphrase is the identity. Wrong passphrase must fail loudly, not return garbage. |
 | `src/routes/auth.rs` | Passphrase verification uses constant-time comparison (`kdf::verify`). The session cookie is `HttpOnly` + `SameSite=Strict`. |
 | `web/src/lib/passkey.ts` | The PRF output never leaves the browser; only the wrapped passphrase + salt + credential ID hit the wire. |
+| `src/space/session.rs` | A persisted session record holds the passphrase sealed to a per-session X25519 key whose secret half lives only in the session cookie; the record alone (or a cookie with the wrong key) opens nothing. Lock and expiry delete the record. |
 
 If you're unsure whether your change is in this category, it probably
 is — open the PR as a draft and ask.
@@ -113,7 +114,8 @@ is — open the PR as a draft and ask.
 ## Threat model reminders (the short version)
 
 - The server stores **ciphertext only** at rest. Decryption happens in
-  memory while a session is held.
+  memory while a session is held. Sessions are persisted so they survive a
+  restart, but only sealed to a key the browser's cookie carries.
 - The passphrase is **never** committed to the repo, passed as a
   deploy parameter or environment variable, baked into an image, or
   written to any persistent log.

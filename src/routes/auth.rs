@@ -13,6 +13,7 @@ use crate::config::PasskeyConfig;
 use crate::crypto::kdf;
 use crate::error::{AppError, AppResult};
 use crate::routes::run_blocking;
+use crate::space::session::SESSION_ABSOLUTE_TTL;
 use crate::space::users::{normalise_email, UsersRegistry};
 use crate::space::Space;
 use crate::sso::SsoClaims;
@@ -55,9 +56,10 @@ fn request_is_https(headers: &HeaderMap) -> bool {
         .is_some_and(|proto| proto.eq_ignore_ascii_case("https"))
 }
 
-/// Build the session cookie. No `Max-Age`/`Expires`, so it survives reloads but
-/// clears when the browser closes; the server-side store enforces the real
-/// lifetime. `Secure` is set per request — only when the operator opted in and
+/// Build the session cookie. `Max-Age` matches the session's absolute cap so an
+/// unlock survives the browser closing (phones close tabs constantly); the
+/// server-side store still enforces the real idle and absolute lifetime, and
+/// Lock clears both. `Secure` is set per request — only when the operator opted in and
 /// the request arrived over HTTPS — because browsers drop a `Secure` cookie
 /// over plain HTTP, which would log dev users out on refresh.
 fn session_cookie(
@@ -70,6 +72,9 @@ fn session_cookie(
     cookie.set_same_site(SameSite::Strict);
     cookie.set_path("/");
     cookie.set_secure(state.config.cookie_secure && request_is_https(headers));
+    cookie.set_max_age(time::Duration::seconds(
+        i64::try_from(SESSION_ABSOLUTE_TTL.as_secs()).unwrap_or(i64::MAX),
+    ));
     cookie
 }
 
@@ -122,8 +127,7 @@ async fn status(State(state): State<AppState>, jar: CookieJar) -> Json<StatusRes
     let any_users = state.any_users();
     let session = jar
         .get(SESSION_COOKIE)
-        .and_then(|c| Uuid::parse_str(c.value()).ok())
-        .and_then(|id| state.sessions.get(&id));
+        .and_then(|c| state.sessions.resolve(c.value()));
 
     let Some(session) = session else {
         return Json(StatusResponse::locked(any_users));
@@ -352,10 +356,10 @@ async fn provision_space_and_session(
     configure(&space)?;
     state.cache_space(uuid, space);
 
-    let id = state
+    let cookie = state
         .sessions
         .create(age::secrecy::SecretString::from(passphrase), uuid);
-    let jar = jar.add(session_cookie(state, headers, id.to_string()));
+    let jar = jar.add(session_cookie(state, headers, cookie));
     Ok(headers_from_jar(&jar))
 }
 
@@ -387,10 +391,10 @@ async fn sso_unlock(
     })?;
     verify_passphrase(&space, &req.passphrase).await?;
 
-    let id = state
+    let cookie = state
         .sessions
         .create(age::secrecy::SecretString::from(req.passphrase), uuid);
-    let jar = jar.add(session_cookie(&state, &headers, id.to_string()));
+    let jar = jar.add(session_cookie(&state, &headers, cookie));
     let resp_headers = headers_from_jar(&jar);
     Ok((StatusCode::NO_CONTENT, resp_headers))
 }
@@ -517,10 +521,10 @@ async fn unlock(
 
     state.unlock_limiter.clear(remote.ip());
 
-    let id = state
+    let cookie = state
         .sessions
         .create(age::secrecy::SecretString::from(req.passphrase), entry.uuid);
-    let jar = jar.add(session_cookie(&state, &headers, id.to_string()));
+    let jar = jar.add(session_cookie(&state, &headers, cookie));
     let resp_headers = headers_from_jar(&jar);
     Ok((StatusCode::NO_CONTENT, resp_headers))
 }
@@ -563,9 +567,7 @@ async fn lock(
     jar: CookieJar,
 ) -> impl IntoResponse {
     if let Some(c) = jar.get(SESSION_COOKIE) {
-        if let Ok(id) = Uuid::parse_str(c.value()) {
-            state.sessions.drop(&id);
-        }
+        state.sessions.drop(c.value());
     }
     let cookie = session_cookie(&state, &headers, "");
     let jar = jar.remove(cookie);
@@ -678,11 +680,10 @@ pub struct SessionCtx {
 /// Resolve the active session into a [`SessionCtx`] or `Unauthorized`.
 /// Shared by every protected handler so they short-circuit identically.
 pub fn require_session(state: &AppState, jar: &CookieJar) -> AppResult<SessionCtx> {
-    let id = jar
+    let session = jar
         .get(SESSION_COOKIE)
-        .and_then(|c| Uuid::parse_str(c.value()).ok())
+        .and_then(|c| state.sessions.resolve(c.value()))
         .ok_or(AppError::Unauthorized)?;
-    let session = state.sessions.get(&id).ok_or(AppError::Unauthorized)?;
     let space = state.space_for(&session.user_uuid)?;
     Ok(SessionCtx {
         passphrase: session.passphrase,

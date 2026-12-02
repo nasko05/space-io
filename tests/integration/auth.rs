@@ -492,6 +492,11 @@ async fn unlock_with_correct_passphrase_mints_a_session_cookie() {
     assert!(cookie.starts_with(SESSION_COOKIE), "got: {cookie}");
     assert!(cookie.contains("HttpOnly"), "expected HttpOnly: {cookie}");
     assert!(cookie.contains("SameSite=Strict"), "got: {cookie}");
+    // Survives the browser closing; the server enforces the real lifetime.
+    assert!(
+        cookie.contains("Max-Age=2592000"),
+        "30-day Max-Age: {cookie}"
+    );
 }
 
 #[tokio::test]

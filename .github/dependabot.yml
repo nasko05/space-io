@@ -1,3 +1,6 @@
+# Dependabot version updates. Patch/minor PRs are merged automatically once CI
+# passes on them (.github/workflows/dependabot-auto-merge.yml); majors wait for
+# a human.
 version: 2
 updates:
   # Keep CI action versions current and pinned. With the workflow referencing

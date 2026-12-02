@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 use space_io::routes;
 use space_io::space::rate_limit::RateLimiter;
-use space_io::space::session::SessionStore;
+use space_io::space::session::{SessionStore, SESSIONS_DIRNAME};
 use space_io::state::{AppConfig, AppState};
 
 #[derive(Parser, Debug)]
@@ -51,7 +51,7 @@ fn main() -> anyhow::Result<()> {
 async fn cmd_serve(space_dir: PathBuf, listen: SocketAddr) -> anyhow::Result<()> {
     std::fs::create_dir_all(&space_dir).context("create space-dir")?;
 
-    let sessions = SessionStore::new();
+    let sessions = SessionStore::new(space_dir.join(SESSIONS_DIRNAME));
     let unlock_limiter = RateLimiter::new();
     let config = AppConfig::from_env();
     if !config.cookie_secure {
