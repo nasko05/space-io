@@ -75,7 +75,9 @@
   padding: 0 10px;
   border: none;
   border-radius: var(--radius-md);
+  appearance: none;
   background: transparent;
+  -webkit-tap-highlight-color: transparent;
   color: var(--ink-2);
   font: inherit;
   font-size: var(--text-sm);
@@ -83,8 +85,9 @@
   cursor: pointer;
 }
 
-.close:hover {
-  background: var(--surface);
+/* Stays transparent on hover and tap; only the text darkens. */
+.close:hover,
+.close:active {
   color: var(--ink);
 }
 
