@@ -284,3 +284,44 @@ export const Globe = (props: IconProps) =>
     1.6,
     props,
   );
+
+export const Lock = (props: IconProps) =>
+  wrap(
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>,
+    1.7,
+    props,
+  );
+
+export const Calendar = (props: IconProps) =>
+  wrap(
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>,
+    1.7,
+    props,
+  );
+
+export const ChevronLeft = ({ size = 16, ...rest }: IconProps) =>
+  wrap(<path d="m15 18-6-6 6-6" />, 1.8, { size, ...rest });
+
+export const ChevronRight = ({ size = 16, ...rest }: IconProps) =>
+  wrap(<path d="m9 18 6-6-6-6" />, 1.8, { size, ...rest });
+
+export const Menu = (props: IconProps) => wrap(<path d="M4 7h16M4 12h16M4 17h16" />, 1.7, props);
+
+export const Book = (props: IconProps) =>
+  wrap(
+    <>
+      <path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z" />
+      <path d="M4 17a3 3 0 0 1 3-3h11" />
+    </>,
+    1.7,
+    props,
+  );
+
+export const Shelf = (props: IconProps) =>
+  wrap(<path d="M3 20h18M5 20V8M9 20V5M13 20v-9M17.5 20l-2.6-11.6 3.4-.8L21 19.3" />, 1.7, props);

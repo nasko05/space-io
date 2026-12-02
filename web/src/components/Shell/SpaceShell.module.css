@@ -9,23 +9,47 @@
   overflow: hidden;
 }
 
-.modeBtn {
-  height: 22px;
-  padding: 0 8px;
-  font-size: 11px;
-  color: var(--ink-2);
-  background: transparent;
+.mode {
+  font-size: var(--text-xs);
+  color: var(--mute);
+  letter-spacing: 0.04em;
+  padding: 0 var(--space-2);
+}
+
+.iconBtn,
+.lockBtn {
+  height: 32px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  letter-spacing: 0.02em;
-  border-radius: 4px;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
 }
 
-.modeBtn:hover {
-  background: rgba(0, 0, 0, 0.04);
+.iconBtn {
+  width: 32px;
 }
 
-.muted {
-  color: var(--mute);
+.lockBtn {
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.iconBtn:hover {
+  background: var(--warm);
+  color: var(--ink);
+}
+
+.lockBtn:hover {
+  background: var(--ink-2);
+}
+
+@media (max-width: 900px) {
+  .mode {
+    display: none;
+  }
 }

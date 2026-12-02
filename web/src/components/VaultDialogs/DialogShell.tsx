@@ -1,5 +1,6 @@
-import { FormEvent, ReactElement, ReactNode } from 'react';
+import { FormEvent, ReactElement, ReactNode, useId } from 'react';
 import { Close } from '../icons/Icon';
+import { Dialog } from '../Dialog/Dialog';
 import styles from './dialog.module.css';
 
 interface Props {
@@ -12,35 +13,35 @@ interface Props {
   children: ReactNode;
 }
 
-/** Shared chrome for the vault dialogs: the click-to-dismiss scrim, the centered
- *  panel, and the title/subtitle/close header. Each dialog supplies its own body
- *  and actions as children. */
+/** Shared chrome for the vault dialogs: an accessible modal (Esc, focus trap,
+ *  scrim click), the centred panel, and the title/subtitle/close header. Each
+ *  dialog supplies its own body and actions as children. */
 export function DialogShell({ title, subtitle, onClose, onSubmit, children }: Props): ReactElement {
-  const header = (
-    <div className={styles.header}>
-      <div>
-        <h2 className={styles.title}>{title}</h2>
-        <div className={styles.subtitle}>{subtitle}</div>
-      </div>
-      <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
-        <Close size={14} />
-      </button>
-    </div>
-  );
-
+  const titleId = useId();
+  const subtitleId = useId();
   return (
-    <div className={styles.scrim} onMouseDown={onClose}>
-      {onSubmit ? (
-        <form className={styles.panel} onMouseDown={(event) => event.stopPropagation()} onSubmit={onSubmit}>
-          {header}
-          {children}
-        </form>
-      ) : (
-        <div className={styles.panel} onMouseDown={(event) => event.stopPropagation()}>
-          {header}
-          {children}
+    <Dialog
+      onClose={onClose}
+      onSubmit={onSubmit}
+      labelledBy={titleId}
+      describedBy={subtitleId}
+      scrimClassName={styles.scrim}
+      panelClassName={styles.panel}
+    >
+      <div className={styles.header}>
+        <div>
+          <h2 id={titleId} className={styles.title}>
+            {title}
+          </h2>
+          <div id={subtitleId} className={styles.subtitle}>
+            {subtitle}
+          </div>
         </div>
-      )}
-    </div>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close" title="Close (Esc)">
+          <Close size={16} />
+        </button>
+      </div>
+      {children}
+    </Dialog>
   );
 }

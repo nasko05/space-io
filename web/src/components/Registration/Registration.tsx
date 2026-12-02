@@ -67,13 +67,13 @@ export function Registration({ showBackToLogin = false, onRegistered, onBackToLo
           <div className={styles.deckled} />
           <div className={styles.page}>
             <div className={styles.pageLabel}>No. I · The first page</div>
-            <h2 className={styles.pageHeadline}>
+            <p className={styles.pageHeadline}>
               A diary
               <br />
               <em>without a key</em>
               <br />
               is just paper.
-            </h2>
+            </p>
             <div className={styles.pageFoot}>
               <svg width={44} height={22} viewBox="0 0 44 22" aria-hidden>
                 <path
@@ -104,7 +104,7 @@ export function Registration({ showBackToLogin = false, onRegistered, onBackToLo
                 Email
               </label>
               <div className={styles.identity}>
-                <div className={styles.avatar} />
+                <div className={styles.avatar} aria-hidden />
                 <input
                   id="email"
                   className={styles.identityInput}
@@ -140,7 +140,7 @@ export function Registration({ showBackToLogin = false, onRegistered, onBackToLo
                   type="button"
                   className={styles.eyeBtn}
                   onClick={() => setVisible((current) => !current)}
-                  tabIndex={-1}
+                  aria-pressed={visible}
                   aria-label={visible ? 'Hide passphrase' : 'Show passphrase'}
                 >
                   <Eye size={15} />

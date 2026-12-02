@@ -1,54 +1,128 @@
+/*
+ * SpaceIO design tokens.
+ *
+ * Every text colour is WCAG AA (4.5:1) against the surfaces it sits on;
+ * borders that identify a control (--line-strong) are at least 3:1.
+ * Light is the default; dark applies when <html data-theme="dark">, which the
+ * pre-paint script in index.html sets from the saved choice or the OS setting.
+ */
 :root {
+  /* Surfaces */
   --paper: #f6f1e7;
   --paper-edge: #ede5d4;
   --paper-warm: #fbf7ee;
-  --ink: #1f1a14;
-  --ink-2: #4a4036;
-  --mute: #857a6a;
-  --rule: #e5dcc6;
-  --accent: #b25a3a;
-  --accent-soft: #e8c8b6;
   --warm: #f1e9d5;
-  --pin: #c9a55a;
-  --blue: #3a5d7a;
-  --margin: rgba(178, 90, 58, 0.06);
+  --surface: #fffdf8;
+  /* The diary page drawn on the unlock screen; follows the theme. */
+  --page: #fbf7ed;
 
+  /* Text */
+  --ink: #1f1a14;          /* 15.3:1 on paper */
+  --ink-2: #4a4036;        /*  9.0:1 */
+  --mute: #6b6152;         /*  5.4:1 (was #857a6a, 3.7:1) */
+
+  /* Lines */
+  --rule: #e2d8c2;         /* decorative dividers */
+  --line-strong: #8f8270;  /*  3.3:1 — inputs, checkboxes */
+
+  /* Accent */
+  --accent: #a24f30;       /*  5.1:1 on paper; white on it 5.7:1 */
+  --accent-hover: #8a3f24;
+  --on-accent: #ffffff;
+  --accent-soft: #f0d9cb;
+  --accent-ink: #8a3f24;   /*  5.5:1 on accent-soft */
+  --pin: #c9a55a;          /* decorative only */
+  --blue: #345674;
+  --danger: #a8321b;
+  --focus: #a24f30;
+  --margin: rgba(162, 79, 48, 0.06);
+
+  /* Overlays */
+  --scrim: rgba(31, 26, 20, 0.42);
   --overlay: rgba(246, 241, 231, 0.85);
   --overlay-inner: rgba(255, 255, 255, 0.4);
-
   --panel-sheen: rgba(255, 255, 255, 0.4);
   --seg-bg: rgba(31, 26, 20, 0.06);
 
-  --surface: #ffffff;
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgba(60, 40, 20, 0.06), 0 2px 6px rgba(60, 40, 20, 0.05);
+  --shadow-2: 0 10px 30px rgba(60, 40, 20, 0.12), 0 2px 6px rgba(60, 40, 20, 0.06);
+  --shadow-3: 0 30px 70px rgba(60, 40, 20, 0.22), 0 4px 12px rgba(60, 40, 20, 0.08);
   --shadow-strong: rgba(60, 40, 20, 0.18);
   --shadow-soft: rgba(60, 40, 20, 0.06);
 
+  /* Type */
   --font-serif: 'Fraunces', 'Iowan Old Style', Charter, Georgia, serif;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --text-xs: 12px;   /* the floor: eyebrows, keyboard hints */
+  --text-sm: 13px;   /* meta */
+  --text-md: 15px;   /* interface */
+  --text-lg: 18px;   /* reading (serif) */
+  --text-xl: 22px;   /* dialog titles */
+  --text-2xl: 28px;  /* section titles */
+  --text-3xl: 40px;  /* page titles */
+  --text-4xl: 44px;  /* entry titles */
+
+  /* Space (4-pt) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* Targets */
+  --target: 40px;
+  --target-touch: 44px;
+
+  color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --paper: #1d1813;
-  --paper-edge: #14100c;
-  --paper-warm: #241e16;
-  --ink: #efe6d6;
-  --ink-2: #ccc0a6;
-  --mute: #a89a82;
-  --rule: #38302a;
-  --accent: #e0855d;
-  --accent-soft: #7d4634;
-  --warm: #2b2318;
-  --pin: #d9ba7c;
-  --blue: #82a2bf;
-  --margin: rgba(224, 133, 93, 0.09);
+  --paper: #1b1712;
+  --paper-edge: #15110d;
+  --paper-warm: #221c16;
+  --warm: #2a231c;
+  --surface: #241e18;
+  --page: #2a231c;
 
+  --ink: #f1e8d8;
+  --ink-2: #d6cab5;        /* 11.0:1 */
+  --mute: #ab9d86;         /*  6.7:1 */
+
+  --rule: #3a3128;
+  --line-strong: #7a6c58;  /*  3.5:1 */
+
+  --accent: #e08a62;       /*  6.8:1 as text */
+  --accent-hover: #eaa07e;
+  --on-accent: #1b1712;    /*  6.8:1 (was white on accent, 2.7:1) */
+  --accent-soft: rgba(224, 138, 98, 0.16);
+  --accent-ink: #eaa07e;
+  --pin: #d9ba7c;
+  --blue: #8fb0cf;
+  --danger: #f08a70;
+  --focus: #e08a62;
+  --margin: rgba(224, 138, 98, 0.09);
+
+  --scrim: rgba(0, 0, 0, 0.6);
   --overlay: rgba(20, 16, 12, 0.82);
   --overlay-inner: rgba(255, 255, 255, 0.05);
   --panel-sheen: rgba(255, 255, 255, 0.05);
   --seg-bg: rgba(255, 255, 255, 0.07);
 
-  --surface: #26201a;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 30px 70px rgba(0, 0, 0, 0.6);
   --shadow-strong: rgba(0, 0, 0, 0.6);
   --shadow-soft: rgba(0, 0, 0, 0.3);
 

@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(31, 26, 20, 0.35);
+  background: var(--scrim);
   backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
@@ -12,15 +12,15 @@
 }
 
 .panel {
-  width: 440px;
+  width: 460px;
   max-width: 100%;
-  max-height: 80vh;
+  max-height: calc(100dvh - 48px);
   overflow: auto;
-  background: var(--paper);
-  border-radius: 14px;
-  box-shadow:
-    0 30px 80px var(--shadow-strong),
-    0 0 0 1px rgba(40, 25, 10, 0.06);
+  background: var(--paper-warm);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-3);
+  outline: none;
   padding: 24px 26px;
   display: flex;
   flex-direction: column;
@@ -35,36 +35,39 @@
 
 .title {
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: var(--text-xl);
   font-weight: 500;
   margin: 0;
   letter-spacing: -0.015em;
 }
 
 .subtitle {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--mute);
   margin-top: 2px;
 }
 
 .close {
   margin-left: auto;
-  width: 24px;
-  height: 24px;
-  color: var(--mute);
-  border-radius: 5px;
+  margin-top: -6px;
+  margin-right: -8px;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  color: var(--ink-2);
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .close:hover {
-  color: var(--ink-2);
-  background: rgba(0, 0, 0, 0.04);
+  color: var(--ink);
+  background: var(--warm);
 }
 
 .label {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--mute);
@@ -80,8 +83,15 @@
   height: 38px;
   padding: 0 12px;
   background: var(--surface);
-  border: 1px solid var(--accent-soft);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
+}
+
+/* The inner input drops its own outline; the whole field shows focus instead. */
+.field:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
 }
 
 .fieldInput {
@@ -100,7 +110,7 @@
 }
 
 .error {
-  color: #c44a2a;
+  color: var(--danger);
   font-size: 12px;
   font-family: var(--font-serif);
   font-style: italic;
@@ -116,21 +126,21 @@
 .cancelBtn,
 .submitBtn,
 .destructiveBtn {
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 500;
+  height: var(--target);
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .cancelBtn {
-  background: transparent;
-  border: 1px solid var(--rule);
-  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
 }
 
 .cancelBtn:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--warm);
 }
 
 .submitBtn {
@@ -148,8 +158,8 @@
 }
 
 .destructiveBtn {
-  background: var(--accent);
-  color: #fff;
+  background: var(--danger);
+  color: var(--on-accent);
 }
 
 .destructiveBtn:hover:not(:disabled) {
@@ -208,6 +218,13 @@
   align-items: center;
 }
 
+/* The inner input drops its own outline; the whole field shows focus instead. */
+.chipRow:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -230,13 +247,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
 }
 
 .chipRemove:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .chipInput {
@@ -265,4 +282,23 @@
 .body em {
   color: var(--accent);
   font-style: italic;
+}
+
+@media (max-width: 720px) {
+  .scrim {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .panel {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+}
+
+/* The wrapper draws the focus ring; don't double it on the bare input. */
+.fieldInput:focus-visible,
+.chipInput:focus-visible {
+  outline: none;
 }

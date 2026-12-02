@@ -4,15 +4,15 @@ import styles from './WindowChrome.module.css';
 interface Props {
   title: string;
   right?: ReactNode;
-  tone?: 'light' | 'dark';
 }
 
-export function WindowChrome({ title, right, tone = 'light' }: Props) {
+/** The thin top bar: app dot, a title, and slot for controls on the right. */
+export function WindowChrome({ title, right }: Props) {
   return (
-    <div className={tone === 'dark' ? styles.chromeDark : styles.chrome}>
+    <header className={styles.chrome}>
       <span className={styles.brandDot} aria-hidden />
       <div className={styles.title}>{title}</div>
       <div className={styles.right}>{right}</div>
-    </div>
+    </header>
   );
 }

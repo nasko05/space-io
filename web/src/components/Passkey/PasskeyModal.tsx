@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useId, useState } from 'react';
 import { Close, Eye } from '../icons/Icon';
 import { api, ApiError } from '../../api/client';
 import {
@@ -7,6 +7,7 @@ import {
   unlockWithPasskey,
   webauthnStatus,
 } from '../../lib/passkey';
+import { Dialog } from '../Dialog/Dialog';
 import styles from './PasskeyModal.module.css';
 
 interface Props {
@@ -29,6 +30,7 @@ type Phase =
   | { kind: 'error'; message: string };
 
 export function PasskeyModal({ open, email, owner, hasPasskey, onClose, onChanged }: Props) {
+  const titleId = useId();
   const [passphrase, setPassphrase] = useState('');
   const [visible, setVisible] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
@@ -106,114 +108,117 @@ export function PasskeyModal({ open, email, owner, hasPasskey, onClose, onChange
   const usable = status.ok;
 
   return (
-    <div className={styles.scrim} onMouseDown={onClose}>
-      <div className={styles.panel} onMouseDown={(event) => event.stopPropagation()}>
-        <div className={styles.header}>
-          <div>
-            <h2 className={styles.title}>Passkey</h2>
-            <div className={styles.sub}>
-              An alternate way to unlock — Touch&nbsp;ID, Windows&nbsp;Hello, or a hardware key.
-              <br />
-              The server still sees only ciphertext; the passkey decrypts your passphrase locally.
-            </div>
+    <Dialog
+      onClose={onClose}
+      labelledBy={titleId}
+      scrimClassName={styles.scrim}
+      panelClassName={styles.panel}
+    >
+      <div className={styles.header}>
+        <div>
+          <h2 id={titleId} className={styles.title}>Passkey</h2>
+          <div className={styles.sub}>
+            An alternate way to unlock — Touch&nbsp;ID, Windows&nbsp;Hello, or a hardware key.
+            <br />
+            The server still sees only ciphertext; the passkey decrypts your passphrase locally.
           </div>
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
-            <Close size={16} />
+        </div>
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
+          <Close size={16} />
+        </button>
+      </div>
+
+      {!supported && (
+        <div className={styles.warn}>
+          Your browser doesn't expose the WebAuthn PRF extension that SpaceIO needs to wrap your
+          passphrase. Try a recent Chrome, Edge, or Safari on a device with Touch ID or a
+          FIDO2 key.
+        </div>
+      )}
+
+      {supported && !status.ok && (
+        <div className={styles.warn}>{status.message}</div>
+      )}
+
+      {hasPasskey ? (
+        <div className={styles.state}>
+          <div className={styles.dot} />
+          <div className={styles.stateText}>
+            <div className={styles.stateTitle}>Passkey active</div>
+            <div className={styles.stateSub}>You'll see "Or use a passkey" on the lock screen.</div>
+          </div>
+          <button
+            type="button"
+            className={styles.removeBtn}
+            onClick={remove}
+            disabled={phase.kind === 'removing'}
+          >
+            {phase.kind === 'removing' ? 'Removing…' : 'Remove'}
           </button>
         </div>
-
-        {!supported && (
-          <div className={styles.warn}>
-            Your browser doesn't expose the WebAuthn PRF extension that SpaceIO needs to wrap your
-            passphrase. Try a recent Chrome, Edge, or Safari on a device with Touch ID or a
-            FIDO2 key.
-          </div>
-        )}
-
-        {supported && !status.ok && (
-          <div className={styles.warn}>{status.message}</div>
-        )}
-
-        {hasPasskey ? (
-          <div className={styles.state}>
-            <div className={styles.dot} />
-            <div className={styles.stateText}>
-              <div className={styles.stateTitle}>Passkey active</div>
-              <div className={styles.stateSub}>You'll see "Or use a passkey" on the lock screen.</div>
-            </div>
+      ) : (
+        <form className={styles.form} onSubmit={register}>
+          <div className={styles.label}>Confirm your passphrase to enrol a passkey</div>
+          <div className={styles.passWrap}>
+            <input
+              className={styles.passInput}
+              type={visible ? 'text' : 'password'}
+              value={passphrase}
+              onChange={(event) => setPassphrase(event.target.value)}
+              autoComplete="current-password"
+              spellCheck={false}
+              disabled={phase.kind === 'verifying' || phase.kind === 'registering'}
+              placeholder="••••••••••"
+              autoFocus
+            />
             <button
               type="button"
-              className={styles.removeBtn}
-              onClick={remove}
-              disabled={phase.kind === 'removing'}
+              className={styles.eyeBtn}
+              onClick={() => setVisible((current) => !current)}
+              tabIndex={-1}
+              aria-label={visible ? 'Hide' : 'Show'}
             >
-              {phase.kind === 'removing' ? 'Removing…' : 'Remove'}
+              <Eye size={15} />
             </button>
           </div>
-        ) : (
-          <form className={styles.form} onSubmit={register}>
-            <div className={styles.label}>Confirm your passphrase to enrol a passkey</div>
-            <div className={styles.passWrap}>
-              <input
-                className={styles.passInput}
-                type={visible ? 'text' : 'password'}
-                value={passphrase}
-                onChange={(event) => setPassphrase(event.target.value)}
-                autoComplete="current-password"
-                spellCheck={false}
-                disabled={phase.kind === 'verifying' || phase.kind === 'registering'}
-                placeholder="••••••••••"
-                autoFocus
-              />
-              <button
-                type="button"
-                className={styles.eyeBtn}
-                onClick={() => setVisible((current) => !current)}
-                tabIndex={-1}
-                aria-label={visible ? 'Hide' : 'Show'}
-              >
-                <Eye size={15} />
-              </button>
-            </div>
 
-            <div className={styles.actions}>
-              <button type="button" className={styles.cancel} onClick={onClose}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={styles.submit}
-                disabled={!supported || !usable || !passphrase || phase.kind === 'verifying' || phase.kind === 'registering'}
-              >
-                {phase.kind === 'verifying'
-                  ? 'Checking…'
-                  : phase.kind === 'registering'
-                  ? 'Talking to your authenticator…'
-                  : 'Enrol passkey'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {phase.kind === 'error' && <div className={styles.error}>{phase.message}</div>}
-        {phase.kind === 'done' && <div className={styles.success}>{phase.message}</div>}
-
-        {typeof window !== 'undefined' && (
-          <div className={styles.diagnostic}>
-            <span>
-              origin <code>{window.location.origin}</code>
-            </span>
-            <span>·</span>
-            <span>
-              rp.id <code>{window.location.hostname || '(empty)'}</code>
-            </span>
-            <span>·</span>
-            <span>
-              secure <code>{String(window.isSecureContext)}</code>
-            </span>
+          <div className={styles.actions}>
+            <button type="button" className={styles.cancel} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.submit}
+              disabled={!supported || !usable || !passphrase || phase.kind === 'verifying' || phase.kind === 'registering'}
+            >
+              {phase.kind === 'verifying'
+                ? 'Checking…'
+                : phase.kind === 'registering'
+                ? 'Talking to your authenticator…'
+                : 'Enrol passkey'}
+            </button>
           </div>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+
+      {phase.kind === 'error' && <div className={styles.error}>{phase.message}</div>}
+      {phase.kind === 'done' && <div className={styles.success}>{phase.message}</div>}
+
+      {typeof window !== 'undefined' && (
+        <div className={styles.diagnostic}>
+          <span>
+            origin <code>{window.location.origin}</code>
+          </span>
+          <span>·</span>
+          <span>
+            rp.id <code>{window.location.hostname || '(empty)'}</code>
+          </span>
+          <span>·</span>
+          <span>
+            secure <code>{String(window.isSecureContext)}</code>
+          </span>
+        </div>
+      )}
+    </Dialog>
   );
 }
