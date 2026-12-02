@@ -49,7 +49,9 @@ container, and verifies `/healthz`. **All runtime config lives in GitHub**
 | Networks          | project default (+`web` after the wiring below)         | external `web`    |
 
 SpaceIO has **no database** (it is a filesystem vault) and **no app-wide signing
-key** (keys are derived per-user from each passphrase; sessions are in-memory).
+key** (keys are derived per-user from each passphrase). Unlocked sessions are
+kept on the volume under `.sessions/`, each sealed to a key that only the
+browser's cookie holds, so a redeploy doesn't lock anyone out.
 The only sensitive server value is the *optional* OpenRouter API key.
 
 ---

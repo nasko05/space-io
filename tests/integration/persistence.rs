@@ -7,7 +7,8 @@
 use axum::http::StatusCode;
 
 use super::common::{
-    body_json, get, get_authed, post_authed, put_authed, urlencode, with_cookie, Harness,
+    body_json, expect_status, future_exp, get, get_authed, mint_sso_token, post_authed, post_json,
+    put_authed, urlencode, with_cookie, with_sso_cookie, Harness, SESSION_COOKIE,
 };
 
 #[tokio::test]
@@ -44,16 +45,7 @@ async fn a_note_written_before_a_restart_is_intact_after() {
     // cache) and boot fresh over the same data dir.
     let h = h.reopen();
 
-    // The pre-restart session is gone, exactly as after a real restart, so the
-    // stale cookie no longer authenticates.
-    let stale = h.send(with_cookie(get("/api/files/tree"), &u)).await;
-    assert_eq!(
-        stale.status(),
-        StatusCode::UNAUTHORIZED,
-        "the old session must not survive a restart"
-    );
-
-    // But the registry persisted: the same passphrase unlocks the same space.
+    // The registry persisted: the same passphrase unlocks the same space.
     let u = h.reunlock("ada@example.lan", "passphrase-9").await;
 
     // And the note is byte-for-byte intact — decrypted from the blob the
@@ -107,4 +99,76 @@ async fn the_user_registry_persists_and_blocks_re_registration_after_restart() {
         StatusCode::BAD_REQUEST,
         "an already-registered email must stay registered across a restart"
     );
+}
+
+/// The `name=value` value of the session cookie a response sets.
+fn session_cookie_value(res: &axum::http::Response<axum::body::Body>) -> String {
+    res.headers()
+        .get(axum::http::header::SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .and_then(|pair| pair.split_once('='))
+        .map(|(_, value)| value.to_string())
+        .expect("a session Set-Cookie")
+}
+
+#[tokio::test]
+async fn an_unlock_survives_a_restart_until_locked() {
+    let h = Harness::fresh();
+    let u = h.register("ada@example.lan", "passphrase-9");
+
+    // A deploy recreates the process; the browser keeps its cookie.
+    let h = h.reopen();
+    let status = body_json(h.send(with_cookie(get("/api/auth/status"), &u)).await).await;
+    assert_eq!(
+        status["unlocked"], true,
+        "no passkey or passphrase after a deploy"
+    );
+    let tree = h.send(with_cookie(get("/api/files/tree"), &u)).await;
+    assert_eq!(
+        tree.status(),
+        StatusCode::OK,
+        "the restored session decrypts the space"
+    );
+
+    // Lock is the explicit end: it holds across the next restart too.
+    let locked = post_authed(&h, &u, "/api/auth/lock", &serde_json::json!({})).await;
+    assert_eq!(locked.status(), StatusCode::NO_CONTENT);
+    let h = h.reopen();
+    let status = body_json(h.send(with_cookie(get("/api/auth/status"), &u)).await).await;
+    assert_eq!(status["unlocked"], false);
+    let tree = h.send(with_cookie(get("/api/files/tree"), &u)).await;
+    assert_eq!(tree.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_drive_passkey_unlock_survives_a_restart() {
+    const SECRET: &str = "persistence-sso-secret";
+    const SUB: &str = "22222222-2222-4222-8222-222222222222";
+    let h = Harness::with_sso(SECRET);
+    let token = mint_sso_token(SECRET, SUB, "ada@drive.example", future_exp());
+    let res = h
+        .send(with_sso_cookie(
+            post_json(
+                "/api/auth/sso/provision",
+                &serde_json::json!({
+                    "passphrase": "provisioned-random-passphrase",
+                    "credential_id_b64": "Y3JlZGVudGlhbA",
+                    "prf_salt_b64": "c2FsdHk",
+                    "wrapped_passphrase_b64": "d3JhcHBlZA",
+                }),
+            ),
+            &token,
+        ))
+        .await;
+    let cookie = session_cookie_value(&expect_status(res, StatusCode::CREATED));
+
+    let h = h.reopen();
+    let mut req = get("/api/auth/status");
+    req.headers_mut().insert(
+        axum::http::header::COOKIE,
+        format!("{SESSION_COOKIE}={cookie}").parse().unwrap(),
+    );
+    let status = body_json(h.send(req).await).await;
+    assert_eq!(status["unlocked"], true);
 }
